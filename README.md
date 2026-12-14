@@ -9,6 +9,12 @@ remain subject to their original licenses (such as GNU GPLv2).
 
 ÜÇÜNCÜ TARAF BİLEŞENLER VE LINUX ÇEKİRDEĞİ BİLDİRİMİ:
 Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları ve özel araçlar yukarıdaki MIT Lisansı kapsamında lisanslanmış olsa da, üzerinde değişiklik yapılmış veya dahil edilmiş Linux çekirdeği kaynak kodu ve üçüncü taraf açık kaynak bileşenler, kendi özgün lisanslarına (örneğin GNU GPLv2) tabi olmaya devam ederler.
+<img width="1364" height="699" alt="Ekran görüntüsü_2026-12-14_18-40-32" src="https://github.com/user-attachments/assets/e2496565-d21b-4dde-b4a9-8c4425a243c2" />
+<img width="1363" height="702" alt="Ekran görüntüsü_2026-12-14_18-40-55" src="https://github.com/user-attachments/assets/5fb2e849-bd63-4cd2-a00d-fa1346ede8d5" />
+<img width="1366" height="700" alt="Ekran görüntüsü_2026-12-14_18-42-03" src="https://github.com/user-attachments/assets/ba02ca8d-1f1e-4662-886c-605aa1af3463" />
+<img width="1365" height="690" alt="Ekran görüntüsü_2026-12-14_18-42-33" src="https://github.com/user-attachments/assets/9cb9fc69-7af9-42a9-9d61-19e8950588df" />
+<img width="1366" height="701" alt="Ekran görüntüsü_2026-12-14_18-43-42" src="https://github.com/user-attachments/assets/09123447-ccec-44af-a252-32556d95e201" />
+<img width="1366" height="698" alt="Ekran görüntüsü_2026-12-14_18-44-04" src="https://github.com/user-attachments/assets/38e17810-e450-4ab6-b23f-197bbad5821a" />
 
 # 🦊 Meles OS — Modern Debian-Based Live Operating System
 
