@@ -12,7 +12,7 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 
 # 🦊 Meles OS — Modern Debian-Based Live Operating System
 
-> **Meles OS 26B40 Titanium** — A live ISO operating system project tailored for Türkiye, built on Debian Bookworm with a GNOME desktop environment and optimized to run smoothly even on machines with 2 GB of RAM.
+> **Meles OS 26S01 Titanium** — A live ISO operating system project tailored for Türkiye, built on Debian Bookworm with a GNOME desktop environment and optimized to run smoothly even on machines with 2 GB of RAM.
 
 Meles OS is not just another Debian spin; it is a full-featured operating system featuring a customizable desktop experience, its own installation wizard (`melestestkurulum`), Calamares integration, a "Fine-Tuning" ("İnce Ayar") customization center, and a recovery environment.
 
@@ -332,7 +332,7 @@ This project is open source and based on Debian. Debian and derivative packages 
 
 # 🦊 Meles OS — Debian Tabanlı Modern Canlı İşletim Sistemi
 
-> **Meles OS 26B40 Titanium** — Debian Bookworm tabanlı, GNOME masaüstü ortamına sahip, 2 GB RAM'li makinelerde bile akıcı çalışacak şekilde optimize edilmiş, Türkiye'ye özel geliştirilmiş bir canlı (live) ISO işletim sistemi projesidir.
+> **Meles OS 26S01 Titanium** — Debian Bookworm tabanlı, GNOME masaüstü ortamına sahip, 2 GB RAM'li makinelerde bile akıcı çalışacak şekilde optimize edilmiş, Türkiye'ye özel geliştirilmiş bir canlı (live) ISO işletim sistemi projesidir.
 
 Meles OS, sadece bir Debian spinsi değil; özelleştirilebilir bir masaüstü deneyimi, kendi kurulum sihirbazı (`melestestkurulum`), Calamares entegrasyonu, "İnce Ayar" özelleştirme merkezi ve bir kurtarma ortamıyla birlikte gelen tam boyutlu bir işletim sistemidir.
 
