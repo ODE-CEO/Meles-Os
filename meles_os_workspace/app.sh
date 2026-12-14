@@ -99,6 +99,11 @@ Comment=Meles OS Başlangıç ve Karşılama Ekranı
 Icon=preferences-system
 AUTO_EOF
     chmod +x "$HEDEF_AUTOSTART/meles-karsilama.desktop"
+    # Karşılama ekranı sistem genelinde de otomatik başlasın; kullanıcı
+    # kendi autostart girdisini silebilse bile bu girdi her oturumda çalışır.
+    cp "$HEDEF_AUTOSTART/meles-karsilama.desktop" \
+        "$HEDEF_XDG_AUTOSTART/meles-karsilama.desktop"
+    chmod +x "$HEDEF_XDG_AUTOSTART/meles-karsilama.desktop"
 fi
 
 # 3. Gelişmiş Ayarlar (Kontrol Merkezi & Python Modern Menü) ⚙️
@@ -133,17 +138,20 @@ chmod +x "$KISAYOL"
 
 # 4. GÜNCELLEME MERKEZİ EKLENİYOR 🔄
 if [ -f "$KAYNAK_DIZIN/guncelleme_merkezi.sh" ]; then
-    echo ">>> [APP.SH] 🔄 Meles Güncelleme Merkezi sisteme ekleniyor..."
-    cp "$KAYNAK_DIZIN/guncelleme_merkezi.sh" "$HEDEF_BIN/meles-guncelle"
-    chmod +x "$HEDEF_BIN/meles-guncelle"
+    echo ">>> [APP.SH] 📦 Meles Paket Kurma ve Güncelleme Merkezi sisteme ekleniyor..."
+    rm -f "$HEDEF_BIN/meles-guncelle"
+    cp "$KAYNAK_DIZIN/guncelleme_merkezi.sh" \
+        "$HEDEF_BIN/meles-guncelleme-merkezi"
+    chmod +x "$HEDEF_BIN/meles-guncelleme-merkezi"
 
-    K_GUNCELLE="$HEDEF_APPS/Meles_Guncelleme_Merkezi.desktop"
+    rm -f "$HEDEF_APPS/Meles_Guncelleme_Merkezi.desktop"
+    K_GUNCELLE="$HEDEF_APPS/Meles_Paket_Guncelleme.desktop"
     cat << DSK_EOF > "$K_GUNCELLE"
 [Desktop Entry]
-Name=Güncelleme Merkezi
-Comment=Meles OS Sistem ve Yazılım Güncelleyici
-Exec=meles-guncelle
-Icon=system-software-update
+Name=Meles Paket Kurma ve Güncelleme Merkezi
+Comment=Uygulamaları arayın, paket kurun ve sistemi güncelleyin
+Exec=/usr/local/bin/meles-guncelleme-merkezi
+Icon=system-software-install
 Type=Application
 Terminal=false
 Categories=System;

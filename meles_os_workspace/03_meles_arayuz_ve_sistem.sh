@@ -36,10 +36,35 @@ mkdir -p config/includes.chroot/usr/share/glib-2.0/schemas
 mkdir -p config/includes.chroot/etc/dconf/profile
 mkdir -p config/includes.chroot/etc/dconf/db/local.d
 mkdir -p config/includes.chroot/usr/share/backgrounds/meles
+mkdir -p config/includes.chroot/usr/share/grub/themes/meles
 mkdir -p config/includes.chroot/usr/share/gnome-background-properties
 mkdir -p config/includes.chroot/usr/share/gnome-shell/extensions/meles-notifications@melesos
-mkdir -p config/includes.chroot/usr/share/gnome-shell/extensions/meles-resource-glass@melesos
 mkdir -p config/includes.chroot/usr/share/gnome-shell/theme
+
+cat << 'GRUB_THEME_EOF' > config/includes.chroot/usr/share/grub/themes/meles/theme.txt
+desktop-image: "background.png"
+title-text: "MELES OS | KURULU SISTEM"
+title-color: "#ffffff"
+
++ boot_menu {
+    left = 10%
+    top = 24%
+    width = 80%
+    height = 68%
+    item_color = "#c8c8c8"
+    selected_item_color = "#ffffff"
+    selected_item_pixmap = "selected.png"
+    item_height = 42
+    item_padding = 8
+    item_spacing = 4
+    scrollbar = false
+}
+GRUB_THEME_EOF
+
+convert -size 960x48 xc:'#262626' -stroke '#ffffff' -strokewidth 1 \
+    -fill none -draw 'roundrectangle 0,0 959,47 10,10' \
+    -type TrueColorMatte -depth 8 \
+    PNG32:config/includes.chroot/usr/share/grub/themes/meles/selected.png
 
 # ==============================================================================
 # SAĞ ALTTAN ANİMASYONLU BİLDİRİM MOTORU (GNOME EXTENSION)
@@ -86,6 +111,7 @@ NOTIF_JS
 # ==============================================================================
 # SAĞ ÜST LİQUID GLASS SAAT VE CPU/RAM GÖSTERGESİ
 # ==============================================================================
+mkdir -p config/includes.chroot/usr/share/gnome-shell/extensions/meles-resource-glass@melesos
 cat << 'RESOURCE_META' > config/includes.chroot/usr/share/gnome-shell/extensions/meles-resource-glass@melesos/metadata.json
 {
   "name": "Meles Resource Glass",
@@ -108,23 +134,30 @@ class MelesResourceGlass {
         this._topMemoryProcess = "ölçülüyor";
         this._topCpuProcess = "ölçülüyor";
         this._root = new St.BoxLayout({
-            style: "spacing: 12px; padding: 3px 10px; margin: 3px 7px; " +
-                "border-radius: 12px; border: 1px solid rgba(255,255,255,0.28); " +
-                "background-color: rgba(18,22,29,0.72);",
+            vertical: true,
+            style: "spacing: 3px; padding: 8px 12px; margin: 6px; " +
+                "border-radius: 14px; border: 1px solid rgba(255,255,255,0.24); " +
+                "background-color: rgba(18,22,29,0.76);",
             y_align: St.Align.MIDDLE
         });
         this._root.add_style_class_name("meles-resource-glass");
         this._clock = new St.Label({
             text: "--:--",
             y_align: St.Align.MIDDLE,
-            style: "color: #ffffff; font-weight: 700;"
+            style: "color: #ffffff; font-size: 22px; font-weight: 700;"
+        });
+        this._date = new St.Label({
+            text: "--",
+            y_align: St.Align.MIDDLE,
+            style: "color: rgba(235,242,250,0.78); font-size: 11px;"
         });
         this._resources = new St.Label({
             text: "CPU --%  ·  RAM --",
             y_align: St.Align.MIDDLE,
-            style: "color: rgba(235,242,250,0.88); font-size: 11px;"
+            style: "color: #ffffff; font-size: 11px; font-weight: 600;"
         });
         this._root.add_child(this._clock);
+        this._root.add_child(this._date);
         this._root.add_child(this._resources);
         Main.layoutManager.addTopChrome(this._root, { trackFullscreen: true });
         this._focusChangedId = global.display.connect(
@@ -221,7 +254,8 @@ class MelesResourceGlass {
     _refresh() {
         this._refreshCount++;
         let now = GLib.DateTime.new_now_local();
-        this._clock.text = now.format("%H:%M  ·  %d.%m");
+        this._clock.text = now.format("%H:%M");
+        this._date.text = now.format("%A, %d %B %Y");
 
         let stat = this._read("/proc/stat").split("\n")[0].trim().split(/\s+/);
         let cpu = "--";
@@ -284,6 +318,9 @@ function init() {
 }
 RESOURCE_JS
 
+# The resource overlay is intentionally excluded from the generated system.
+rm -rf config/includes.chroot/usr/share/gnome-shell/extensions/meles-resource-glass@melesos
+
 # Do not launch the legacy XFCE panel alongside GNOME; it performs package
 # installation during login and duplicates desktop services in the background.
 cat << 'UI_DISABLED_EOF' > config/includes.chroot/etc/xdg/autostart/meles-ui.desktop
@@ -326,12 +363,19 @@ mkdir -p /etc/xdg/autostart
 echo -e "[Desktop Entry]\nHidden=true" > /etc/xdg/autostart/gnome-software-service.desktop
 cat > /etc/default/zramswap << 'ZRAM_EOF'
 ALGO=lz4
-PERCENT=25
+PERCENT=10
 PRIORITY=100
 ZRAM_EOF
 cat > /etc/default/earlyoom << 'EARLYOOM_EOF'
-EARLYOOM_ARGS="-r 3600 -m 5 -s 10"
+EARLYOOM_ARGS="-r 3600 -m 8 -s 5"
 EARLYOOM_EOF
+# 2 GB RAM'li makinelerde zram swap'i agresif kullan
+cat > /etc/sysctl.d/99-meles-ram.conf << 'SYSCTL_EOF'
+vm.swappiness=180
+vm.vfs_cache_pressure=50
+vm.watermark_boost_factor=15000
+vm.watermark_scale_factor=125
+SYSCTL_EOF
 systemctl enable zramswap.service earlyoom.service
 HOOKEOF
 chmod +x config/hooks/normal/09-ram-optimization.hook.chroot
@@ -390,7 +434,7 @@ GSCHEMAEOF
 cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/99-meles-os.gschema.override
 [org.gnome.shell]
 disable-user-extensions=false
-enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'appindicatorsupport@rgcjonas.gmail.com', 'caffeine@patapon.info', 'meles-notifications@melesos', 'ding@rastersoft.com']
+enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'appindicatorsupport@rgcjonas.gmail.com', 'caffeine@patapon.info', 'meles-notifications@melesos', 'ding@rastersoft.com', 'gsconnect@andyholmes.github.io']
 favorite-apps=['org.gnome.Terminal.desktop', 'org.gnome.Nautilus.desktop', 'firefox-esr.desktop']
 
 [org.gnome.desktop.background]
@@ -625,6 +669,18 @@ cp config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css config/includes.chroo
 cp config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css config/includes.chroot/etc/gtk-3.0/gtk.css
 cp config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css config/includes.chroot/etc/gtk-4.0/gtk.css
 
+# GTK themes stay under the user's control; system CSS and per-user settings
+# were overriding theme choices made later in Meles İnce Ayar.
+rm -f \
+    config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini \
+    config/includes.chroot/etc/skel/.config/gtk-4.0/settings.ini \
+    config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css \
+    config/includes.chroot/etc/skel/.config/gtk-4.0/gtk.css \
+    config/includes.chroot/etc/gtk-3.0/settings.ini \
+    config/includes.chroot/etc/gtk-4.0/settings.ini \
+    config/includes.chroot/etc/gtk-3.0/gtk.css \
+    config/includes.chroot/etc/gtk-4.0/gtk.css
+
 # ==============================================================================
 # GNOME SHELL VE MASAÜSTÜ ARAYÜZÜ TAM KARELEŞTİRME
 # ==============================================================================
@@ -654,20 +710,18 @@ cat << 'SHELLCSSEOF' >> config/includes.chroot/usr/share/gnome-shell/theme/gnome
     box-shadow: none !important;
 }
 
-.meles-resource-glass {
-    border-radius: 12px !important;
-    border: 1px solid rgba(255, 255, 255, 0.28) !important;
-    background-color: rgba(18, 22, 29, 0.72) !important;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.28) !important;
-}
-
 #notification-banner, .notification-banner, .modal-dialog {
     background-color: #0b0f19 !important;
     border: 1px solid #38bdf8 !important;
 }
 SHELLCSSEOF
 
-echo "GTK_THEME=Adwaita-dark" >> config/includes.chroot/etc/environment
+if [ -f config/includes.chroot/etc/environment ]; then
+    sed -i '/^GTK_THEME=/d' config/includes.chroot/etc/environment
+    if [ ! -s config/includes.chroot/etc/environment ]; then
+        rm -f config/includes.chroot/etc/environment
+    fi
+fi
 
 # ==============================================================================
 # TERMİNAL ZİFİRİ SİYAH DCONF SİSTEM PROFİLİ
@@ -697,68 +751,8 @@ DCONFEOF
 # ==============================================================================
 # CANLI OTURUMDA SIYAH TERMİNAL, PANEL MÜHRÜ VE BİLDİRİM KİLİDİ
 # ==============================================================================
-cat << 'INIT_EOF' > config/includes.chroot/usr/local/bin/meles-init-theme.sh
-#!/bin/bash
-sleep 2
-
-# Canlı Kullanıcı Ev Dizinine GTK CSS ve Ayar Zırhını Garanti Kopyala
-mkdir -p "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"
-cp -f /etc/gtk-3.0/gtk.css "$HOME/.config/gtk-3.0/gtk.css" 2>/dev/null || true
-cp -f /etc/gtk-4.0/gtk.css "$HOME/.config/gtk-4.0/gtk.css" 2>/dev/null || true
-cp -f /etc/gtk-3.0/settings.ini "$HOME/.config/gtk-3.0/settings.ini" 2>/dev/null || true
-cp -f /etc/gtk-4.0/settings.ini "$HOME/.config/gtk-4.0/settings.ini" 2>/dev/null || true
-
-# Mutter ve Masaüstü Koyu Mod Mührü
-gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark' 2>/dev/null || true
-gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
-gsettings set org.gnome.desktop.wm.preferences theme 'Adwaita' 2>/dev/null || true
-
-# Terminal profili oluştur, fontu sabitle ve siyaha kilitle
-P_ID="b1dcc9dd-5262-4d8d-a863-c897e6d979b9"
-gsettings set org.gnome.Terminal.ProfilesList default "$P_ID" 2>/dev/null || true
-gsettings set org.gnome.Terminal.ProfilesList list "['$P_ID']" 2>/dev/null || true
-gsettings set org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$P_ID/ visible-name 'Meles Titanium' 2>/dev/null || true
-gsettings set org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$P_ID/ use-theme-colors false 2>/dev/null || true
-gsettings set org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$P_ID/ background-color '#000000' 2>/dev/null || true
-gsettings set org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$P_ID/ foreground-color '#38bdf8' 2>/dev/null || true
-gsettings set org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$P_ID/ use-system-font false 2>/dev/null || true
-gsettings set org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$P_ID/ font 'JetBrains Mono 11' 2>/dev/null || true
-
-# Kare ikonları temizle, sadece M logosunu ArcMenu olarak panele kilitle
-gsettings set org.gnome.shell.extensions.dash-to-panel panel-size 30 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.dash-to-panel all-monitors true 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.dash-to-panel multi-monitors true 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-bg true 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#000000' 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.dash-to-panel trans-panel-opacity 1.0 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.dash-to-panel show-apps-icon-visible false 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.dash-to-panel show-activities-button false 2>/dev/null || true
-
-# ArcMenu M Logosu
-gsettings set org.gnome.shell.extensions.arcmenu menu-button-icon 'Custom_Icon' 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.arcmenu custom-menu-button-icon '/usr/share/icons/meleslogo.png' 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.arcmenu custom-menu-button-icon-size 24.0 2>/dev/null || true
-
-# Bildirim Eklentisini Etkinleştir
-gnome-extensions enable meles-notifications@melesos 2>/dev/null || true
-gnome-extensions disable meles-resource-glass@melesos 2>/dev/null || true
-gnome-extensions enable ding@rastersoft.com 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.ding show-home true 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.ding show-trash true 2>/dev/null || true
-gsettings set org.gnome.shell.extensions.ding icon-size 'standard' 2>/dev/null || true
-INIT_EOF
-chmod +x config/includes.chroot/usr/local/bin/meles-init-theme.sh
-
-cat << 'AUTO_EOF' > config/includes.chroot/etc/xdg/autostart/meles-theme-lock.desktop
-[Desktop Entry]
-Type=Application
-Exec=/usr/local/bin/meles-init-theme.sh
-Hidden=false
-NoDisplay=true
-X-GNOME-Autostart-enabled=true
-Name=Meles Theme Lock
-AUTO_EOF
+rm -f config/includes.chroot/usr/local/bin/meles-init-theme.sh
+rm -f config/includes.chroot/etc/xdg/autostart/meles-theme-lock.desktop
 
 # ==============================================================================
 # TÜM PAKETLERDEN SONRA ÇALIŞAN FİNAL DERLEME KANCASI (99)
@@ -838,8 +832,20 @@ if [ -f /etc/os-release ]; then
 fi
 
 if [ -f /etc/default/grub ]; then
-    sed -i 's/GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Meles OS"/g' /etc/default/grub
-    echo 'GRUB_BACKGROUND="/usr/share/plymouth/themes/meles/meleslogo.png"' >> /etc/default/grub
+    sed -i \
+        -e 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Meles OS"/' \
+        -e '/^GRUB_BACKGROUND=/d' \
+        -e '/^GRUB_THEME=/d' \
+        -e '/^GRUB_TIMEOUT_STYLE=/d' \
+        -e '/^GRUB_TIMEOUT=/d' \
+        -e '/^GRUB_CMDLINE_LINUX_DEFAULT=/d' \
+        /etc/default/grub
+    cat >> /etc/default/grub << 'GRUB_INSTALL_EOF'
+GRUB_THEME="/usr/share/grub/themes/meles/theme.txt"
+GRUB_TIMEOUT_STYLE=menu
+GRUB_TIMEOUT=10
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0"
+GRUB_INSTALL_EOF
 fi
 
 rm -f /usr/share/images/desktop-base/desktop-grub.png 2>/dev/null || true
@@ -851,10 +857,72 @@ find /usr/share/icons -name "*debian-swirl*" -delete 2>/dev/null || true
 
 mkdir -p /usr/share/images/desktop-base/
 cp /usr/share/icons/meleslogo.png /usr/share/images/desktop-base/desktop-grub.png 2>/dev/null || true
+if [ -f /usr/share/icons/meleslogo.png ]; then
+    install -D -m 0644 /usr/share/icons/meleslogo.png \
+        /usr/share/pixmaps/faces/meles.png
+    find /usr/share/gnome-shell/theme /usr/share/pixmaps \
+        -type f \( -iname 'debian-logo.png' -o -iname 'debian-swirl.png' \) \
+        -exec cp /usr/share/icons/meleslogo.png '{}' \; 2>/dev/null || true
+fi
 
-rm -f /usr/share/applications/debian-installer-launcher.desktop 2>/dev/null || true
+# Debian / Calamares "Install Debian" masaüstü simgelerini her yerden kaldır.
+for masaustu in /usr/share/applications /etc/skel/Desktop /etc/skel/Masaüstü \
+    /home/*/Desktop /home/*/Masaüstü; do
+    [ -d "$masaustu" ] || continue
+    rm -f "$masaustu/debian-installer-launcher.desktop" \
+          "$masaustu/install-debian.desktop" \
+          "$masaustu/calamares-install-debian.desktop" \
+          "$masaustu/calamares.desktop" 2>/dev/null || true
+    find "$masaustu" -maxdepth 1 -type f \
+        \( -iname '*debian*install*' -o -iname 'install-debian*' \) \
+        -delete 2>/dev/null || true
+done
+find /usr/share/applications -maxdepth 1 -type f \
+    \( -iname '*debian*install*' -o -iname 'install-debian*' \) \
+    -delete 2>/dev/null || true
 HOOKEOF
 chmod +x config/hooks/normal/10-remove-debian.hook.chroot
+
+# ==============================================================================
+# KURULU SİSTEM İÇİN GRUB KURTARMA MENÜSÜ
+# ==============================================================================
+cat << 'HOOKEOF' > config/hooks/normal/15-meles-recovery-grub.hook.chroot
+#!/bin/sh
+# update-grub çalıştığında "Meles OS Kurtarma Menüsü" girdisini üretir.
+cat > /etc/grub.d/40_meles_recovery << 'GRUBREC_EOF'
+#!/bin/sh
+set -e
+[ -d /boot ] || exit 0
+kernel=$(ls -1 /boot/vmlinuz-* 2>/dev/null | sort -V | tail -n 1)
+[ -n "$kernel" ] || exit 0
+kver=${kernel#/boot/vmlinuz-}
+root_uuid=""
+if command -v findmnt >/dev/null 2>&1; then
+    root_dev=$(findmnt -n -o SOURCE / 2>/dev/null || true)
+    if [ -n "$root_dev" ]; then
+        root_uuid=$(blkid -s UUID -o value "$root_dev" 2>/dev/null || true)
+    fi
+fi
+if [ -z "$root_uuid" ] && [ -f /etc/fstab ]; then
+    root_uuid=$(awk '$2 == "/" { print $1 }' /etc/fstab |
+        sed -n 's/^UUID=//p' | head -n 1)
+fi
+[ -n "$root_uuid" ] || exit 0
+cat << EOF
+menuentry 'Meles OS Kurtarma Menüsü' --class meles --class gnu-linux {
+    load_video
+    insmod gzio
+    insmod part_gpt
+    insmod ext2
+    search --no-floppy --fs-uuid --set=root $root_uuid
+    linux /boot/vmlinuz-$kver root=UUID=$root_uuid ro quiet splash loglevel=3 meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service
+    initrd /boot/initrd.img-$kver
+}
+EOF
+GRUBREC_EOF
+chmod +x /etc/grub.d/40_meles_recovery
+HOOKEOF
+chmod +x config/hooks/normal/15-meles-recovery-grub.hook.chroot
 
 # ==============================================================================
 # DİNAMİK DOSYA AKTARIMI: DUVAR KAĞITLARI, LOGOLAR VE SCRIPT'LER
@@ -870,6 +938,13 @@ if [ -f "$WORKSPACE_DIR/meleslogo.png" ]; then
     cp "$WORKSPACE_DIR/meleslogo.png" "config/includes.chroot/usr/share/icons/meleslogo.png"
     cp "$WORKSPACE_DIR/meleslogo.png" "config/includes.chroot/etc/skel/.face"
     cp "$WORKSPACE_DIR/meleslogo.png" "config/includes.chroot/etc/skel/.face.icon"
+    convert -size 1920x1080 xc:'#050505' \
+        \( "$WORKSPACE_DIR/meleslogo.png" -trim +repage -resize 240x240 \) \
+        -gravity North -geometry +0+145 -composite \
+        "config/includes.chroot/usr/share/grub/themes/meles/background.png"
+else
+    convert -size 1920x1080 xc:'#050505' \
+        "config/includes.chroot/usr/share/grub/themes/meles/background.png"
 fi
 
 # SCP-173 Easter Egg Görselini sisteme gömme
@@ -933,5 +1008,40 @@ alias neofetch="neofetch --source /usr/share/meles-eggs/meles_ascii.txt --ascii_
 BASHRC_EOF
 HOOKEOF
 chmod +x config/hooks/normal/11-meles-terminal-mods.hook.chroot
+
+# ==============================================================================
+# İLK BOOT: GRUB MENÜ GECİKMESİ (İLK AÇILIŞTA 10 SN, SONRA OTOMATİK 5 SN)
+# ==============================================================================
+cat << 'HOOKEOF' > config/hooks/normal/14-meles-first-boot-grub.hook.chroot
+#!/bin/sh
+cat > /etc/systemd/system/meles-first-boot-grub.service << 'SVC_EOF'
+[Unit]
+Description=Meles OS ilk acilis GRUB gecikmesini sifirla
+ConditionPathExists=/etc/default/grub
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/meles-first-boot-grub.sh
+
+[Install]
+WantedBy=multi-user.target
+SVC_EOF
+
+cat > /usr/local/bin/meles-first-boot-grub.sh << 'SCRIPT_EOF'
+#!/bin/bash
+# İlk açılıştan sonra GRUB menü süresini 5 saniyeye düşür ve bu servisi kapat.
+sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=5/' /etc/default/grub 2>/dev/null || true
+if command -v update-grub >/dev/null 2>&1; then
+    update-grub >/dev/null 2>&1 || true
+fi
+systemctl disable meles-first-boot-grub.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/meles-first-boot-grub.service
+rm -f /usr/local/bin/meles-first-boot-grub.sh
+systemctl daemon-reload >/dev/null 2>&1 || true
+SCRIPT_EOF
+chmod +x /usr/local/bin/meles-first-boot-grub.sh
+systemctl enable meles-first-boot-grub.service || true
+HOOKEOF
+chmod +x config/hooks/normal/14-meles-first-boot-grub.hook.chroot
 
 echo ">>> [MODÜL 3] Titanium Arayüz Motoru Başarıyla Mühürlendi!"

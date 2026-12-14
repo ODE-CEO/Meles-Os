@@ -5,19 +5,21 @@
 echo ">>> [6/11] Sistem kancaları (Hooks) oluşturuluyor..."
 mkdir -p config/hooks/normal
 
-# Kanca 1: Wine Multiarch 32-bit Desteği ve Oyun Sürücüleri
-cat << 'HOOKEOF' > config/hooks/normal/00-multiarch-wine-gaming.hook.chroot
-#!/bin/sh
-dpkg --add-architecture i386
-apt-get update -qq || true
-apt-get install -y wine32:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libglx-mesa0:i386 libgl1-mesa-dri:i386 || true
-HOOKEOF
-chmod +x config/hooks/normal/00-multiarch-wine-gaming.hook.chroot
+# Optional gaming packages are installed only when selected in Meles Kurulum.
+rm -f config/hooks/normal/00-multiarch-wine-gaming.hook.chroot
 
 # Kanca 2: Wayland'i Kapatıp X11 Zorlama
 cat << 'HOOKEOF' > config/hooks/normal/01-disable-wayland.hook.chroot
 #!/bin/sh
-sed -i 's/^#WaylandEnable=false/WaylandEnable=false/' /etc/gdm3/daemon.conf
+for CONF in /etc/gdm3/daemon.conf /etc/gdm3/custom.conf; do
+    [ -f "$CONF" ] || continue
+    sed -i '/^WaylandEnable=/d; /^#WaylandEnable=/d' "$CONF"
+    if grep -q '^\[daemon\]' "$CONF"; then
+        sed -i '/^\[daemon\]/a WaylandEnable=false' "$CONF"
+    else
+        printf '\n[daemon]\nWaylandEnable=false\n' >> "$CONF"
+    fi
+done
 HOOKEOF
 chmod +x config/hooks/normal/01-disable-wayland.hook.chroot
 
@@ -43,9 +45,9 @@ chmod +x config/hooks/normal/01-enable-autologin.hook.chroot
 # Kanca 3: PipeWire Otomatik Başlatma
 cat << 'HOOKEOF' > config/hooks/normal/02-enable-pipewire.hook.chroot
 #!/bin/sh
-systemctl --global enable pipewire.socket
-systemctl --global enable pipewire-pulse.socket
-systemctl --global enable wireplumber.service
+systemctl --global enable pipewire.socket || true
+systemctl --global enable pipewire-pulse.socket || true
+systemctl --global enable wireplumber.service || true
 HOOKEOF
 chmod +x config/hooks/normal/02-enable-pipewire.hook.chroot
 
@@ -123,6 +125,40 @@ Wants=meles-bsod.service
 BSOD_TARGET_EOF
 
 # ==============================================================================
+# KURTARMA MENÜSÜ (GRUB ve ISOLINUX'taki "Kurtarma menüsüne git" seçeneği)
+# ==============================================================================
+mkdir -p config/includes.chroot/usr/local/sbin
+cp "$ASIL_DIZIN/meles-kurtarma.sh" config/includes.chroot/usr/local/sbin/meles-kurtarma.sh
+chmod 0755 config/includes.chroot/usr/local/sbin/meles-kurtarma.sh
+
+cat << 'RECOVERY_SERVICE_EOF' > config/includes.chroot/etc/systemd/system/meles-recovery.service
+[Unit]
+Description=Meles OS Kurtarma Menüsü
+ConditionKernelCommandLine=meles_mode=recovery
+After=local-fs.target plymouth-quit.service
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStartPre=-/bin/plymouth quit
+ExecStart=/usr/local/sbin/meles-kurtarma.sh
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TimeoutSec=0
+
+[Install]
+WantedBy=multi-user.target
+RECOVERY_SERVICE_EOF
+
+mkdir -p config/includes.chroot/etc/systemd/system/multi-user.target.wants
+ln -sfn ../meles-recovery.service \
+    config/includes.chroot/etc/systemd/system/multi-user.target.wants/meles-recovery.service
+
+# ==============================================================================
 # KIOSK KURULUM MODU (BİRLEŞMİŞ KURULUM KÖPRÜSÜ AKTİF)
 # ==============================================================================
 mkdir -p config/includes.chroot/etc/systemd/system
@@ -130,23 +166,47 @@ mkdir -p config/includes.chroot/usr/local/bin
 
 cat << 'SYSEOF' > config/includes.chroot/etc/systemd/system/meles-kiosk.service
 [Unit]
-Description=Meles OS Tam Ekran Kiosk Kurulum Modu
-After=systemd-user-sessions.service plymouth-quit-wait.service getty@tty2.service
-Conflicts=getty@tty2.service
+Description=Meles OS doğrudan kurulum arayüzü
+After=systemd-user-sessions.service plymouth-quit-wait.service
 ConditionKernelCommandLine=meles_mode=install
 
 [Service]
 User=root
 Environment=DISPLAY=:0
-ExecStart=/usr/bin/xinit /usr/local/bin/meles-kiosk.sh -- :0 vt2
-Type=idle
-StandardInput=tty
-StandardOutput=tty
-TTYPath=/dev/tty2
+ExecStart=/usr/local/bin/meles-kiosk-session.sh
+Type=simple
+StandardInput=tty-force
+StandardOutput=journal
+StandardError=journal
+TTYPath=/dev/tty1
+TTYReset=yes
 
 [Install]
 WantedBy=multi-user.target
 SYSEOF
+
+cat << 'SESSION_EOF' > config/includes.chroot/usr/local/bin/meles-kiosk-session.sh
+#!/bin/bash
+ACTION_FILE=/run/meles-install-action
+rm -f "$ACTION_FILE"
+
+/usr/bin/xinit /usr/local/bin/meles-kiosk.sh -- :0 vt1
+ACTION=$(cat "$ACTION_FILE" 2>/dev/null || true)
+rm -f "$ACTION_FILE"
+
+case "$ACTION" in
+   reboot)
+       systemctl reboot
+       ;;
+   shutdown)
+       systemctl poweroff
+       ;;
+   desktop|cancel|"")
+       systemctl start gdm3.service
+       ;;
+esac
+SESSION_EOF
+chmod +x config/includes.chroot/usr/local/bin/meles-kiosk-session.sh
 
 cat << 'SH_EOF' > config/includes.chroot/usr/local/bin/meles-kiosk.sh
 #!/bin/bash
@@ -154,10 +214,12 @@ export DISPLAY=:0
 export QT_QPA_PLATFORM=xcb
 export GTK_THEME="Adwaita-dark"
 export QT_STYLE_OVERRIDE="Fusion"
-xsetroot -solid "#0f172a" -cursor_name left_ptr
+xsetroot -solid "#080808" -cursor_name left_ptr
 
 dbus-run-session mutter --sm-disable &
 MUTTER_PID=$!
+python3 /usr/local/bin/meles_install_controls.py &
+CONTROLS_PID=$!
 sleep 2
 
 if [ -x /usr/local/bin/meleskurulum.sh ]; then
@@ -167,13 +229,16 @@ else
     exit 1
 fi
 
-kill $MUTTER_PID 2>/dev/null || true
+kill "$CONTROLS_PID" "$MUTTER_PID" 2>/dev/null || true
 
 echo "Kurulum arayüzü kapandı."
-sleep 3
 exit 0
 SH_EOF
 chmod +x config/includes.chroot/usr/local/bin/meles-kiosk.sh
+
+cp "$ASIL_DIZIN/meles_install_controls.py" \
+    config/includes.chroot/usr/local/bin/meles_install_controls.py
+chmod 0755 config/includes.chroot/usr/local/bin/meles_install_controls.py
 
 cat << 'INSTALL_UI_EOF' > config/includes.chroot/usr/local/bin/meles-install-ui.sh
 #!/bin/bash
@@ -194,19 +259,10 @@ exec /usr/local/bin/meleskurulum.sh
 INSTALL_UI_EOF
 chmod +x config/includes.chroot/usr/local/bin/meles-install-ui.sh
 
-# Use one live-session installer entry point; disable the legacy duplicate launchers.
+# Install-mode boots use the kiosk service. Live desktops must never launch
+# Calamares automatically or the live user will be interrupted by pkexec.
 mkdir -p config/includes.chroot/etc/xdg/autostart
-cat << 'AUTOSTART_EOF' > config/includes.chroot/etc/xdg/autostart/meles-kurulum-live.desktop
-[Desktop Entry]
-Type=Application
-Name=Meles OS Kurulumu
-Comment=Calamares kurulum programını doğrudan başlat
-Exec=/usr/local/bin/meles-install-ui.sh
-Hidden=false
-NoDisplay=false
-X-GNOME-Autostart-enabled=true
-StartupNotify=true
-AUTOSTART_EOF
+rm -f config/includes.chroot/etc/xdg/autostart/meles-kurulum-live.desktop
 
 for eski_baslatici in meles-kurulum.desktop meles-auto-install.desktop; do
     cat > "config/includes.chroot/etc/xdg/autostart/$eski_baslatici" << 'AUTOSTART_EOF'
@@ -269,33 +325,30 @@ echo ">>> [7/11] Özel uygulamalar ve Boot animasyonu enjekte ediliyor..."
 mkdir -p config/includes.chroot/usr/share/plymouth/themes/meles
 
 if [ -f "$ASIL_DIZIN/meleslogo.png" ]; then
-    convert "$ASIL_DIZIN/meleslogo.png" -colorspace Gray \
+    convert "$ASIL_DIZIN/meleslogo.png" -colorspace sRGB \
         "config/includes.chroot/usr/share/plymouth/themes/meles/meleslogo.png"
 fi
 
 THEME_DIR="config/includes.chroot/usr/share/plymouth/themes/meles"
+    convert "$THEME_DIR/meleslogo.png" \
+        -colorspace sRGB -trim +repage \
+        -resize 112x112 -background '#000000' -gravity center -extent 128x128 \
+        PNG32:"$THEME_DIR/meles-mark.png"
+convert -size 72x72 xc:none \
+    -stroke '#555555' -strokewidth 5 -fill none \
+    -draw 'circle 36,36 36,5' \
+    -stroke white -strokewidth 5 \
+    -draw 'arc 5,5 67,67 0,95' \
+    "$THEME_DIR/spinner-base.png"
 for frame in $(seq 0 11); do
     angle=$((frame * 30))
-    convert "$THEME_DIR/meleslogo.png" \
-        -fill '#f5f8ff' -colorize 100 \
-        -resize 112x112 \
-        -background none -gravity center -extent 128x128 \
-        -rotate "$angle" \
-        -background none -gravity center -extent 128x128 \
-        "$THEME_DIR/meles-frame-$frame.png"
+    convert "$THEME_DIR/spinner-base.png" -background none -rotate "$angle" \
+        -gravity center -extent 72x72 "$THEME_DIR/spinner-frame-$frame.png"
 done
-convert -size 620x18 xc:'#11151d' \
-    -stroke '#e8eef8' -strokewidth 1 -fill none \
-    -draw 'roundrectangle 0,0 619,17 8,8' \
-    "$THEME_DIR/progress-track.png"
-convert -size 600x8 xc:black \
-    -sparse-color Barycentric '0,0 #168cff 599,0 #f4f7ff' \
-    "$THEME_DIR/progress-fill.png"
-
 cat << 'PLYMOUTHEOF' > config/includes.chroot/usr/share/plymouth/themes/meles/meles.plymouth
 [Plymouth Theme]
-Name=Meles OS Boot
-Description=Siyah arka plan, animasyonlu M logosu ve ilerleme cubugu
+Name=Meles
+Description=Siyah arka plan, M logosu ve dairesel yukleme animasyonu
 ModuleName=script
 
 [script]
@@ -311,70 +364,23 @@ screen_width = Window.GetWidth();
 screen_height = Window.GetHeight();
 frame_count = 12;
 for (i = 0; i < frame_count; i++)
-    logo_frames[i] = Image("meles-frame-" + i + ".png");
+    spinner_frames[i] = Image("spinner-frame-" + i + ".png");
 
-logo_sprite = Sprite(logo_frames[0]);
-logo_x = screen_width / 2 - logo_frames[0].GetWidth() / 2;
-logo_y = screen_height / 2 - 130;
+logo_image = Image("meles-mark.png");
+logo_sprite = Sprite(logo_image);
+logo_x = screen_width / 2 - logo_image.GetWidth() / 2;
+logo_y = screen_height / 2 - 105;
 logo_sprite.SetPosition(logo_x, logo_y, 10);
 
-brand_image = Image.Text("MELES OS", 0.96, 0.98, 1);
-brand_sprite = Sprite(brand_image);
-brand_sprite.SetPosition(screen_width / 2 - brand_image.GetWidth() / 2,
-                         logo_y + logo_frames[0].GetHeight() + 16, 10);
-
-message_sprite = Sprite();
-percent_sprite = Sprite();
-track_image = Image("progress-track.png");
-track_sprite = Sprite(track_image);
-track_x = screen_width / 2 - track_image.GetWidth() / 2;
-track_y = screen_height / 2 + 72;
-track_sprite.SetPosition(track_x, track_y, 5);
-fill_source = Image("progress-fill.png");
-fill_sprite = Sprite();
-fill_sprite.SetPosition(track_x + 9, track_y + 5, 6);
-
-mode = Plymouth.GetMode();
-base_text = "Bilgisayar Baslatiliyor";
-if (mode == "shutdown") { base_text = "Bilgisayar Kapatiliyor"; }
-else if (mode == "reboot") { base_text = "Yeniden Baslatiliyor"; }
-else if (mode == "suspend") { base_text = "Uyku Moduna Geciliyor"; }
+spinner_sprite = Sprite(spinner_frames[0]);
+spinner_sprite.SetPosition(screen_width / 2 - 36,
+                           screen_height / 2 + 45, 10);
 frame_counter = 0;
-last_progress_width = -1;
-boot_progress = 0;
-fun progress_callback (duration, progress) {
-    boot_progress = progress;
-}
-Plymouth.SetBootProgressFunction(progress_callback);
-
 fun refresh_callback () {
     frame_counter++;
     t = frame_counter / 50.0;
     frame_index = Math.Int(t * 12) % frame_count;
-    logo_sprite.SetImage(logo_frames[frame_index]);
-    dots_count = Math.Int(t * 2) % 4;
-    dots = "";
-    if (dots_count == 1) { dots = "."; }
-    else if (dots_count == 2) { dots = ".."; }
-    else if (dots_count == 3) { dots = "..."; }
-    msg_image = Image.Text(base_text + dots, 1, 1, 1);
-    message_sprite.SetImage(msg_image);
-    message_sprite.SetPosition(screen_width / 2 - msg_image.GetWidth() / 2,
-                               track_y - 34, 10);
-    progress = boot_progress;
-    if (progress < 0) { progress = 0; }
-    if (progress > 1) { progress = 1; }
-    pct = Math.Int(progress * 100);
-    pct_text = "%" + pct;
-    pct_image = Image.Text(pct_text, 0.76, 0.83, 0.91);
-    percent_sprite.SetImage(pct_image);
-    percent_sprite.SetPosition(screen_width / 2 - pct_image.GetWidth() / 2,
-                               track_y + 25, 10);
-    progress_width = Math.Int(fill_source.GetWidth() * progress);
-    if (progress_width > 0 && progress_width != last_progress_width) {
-        fill_sprite.SetImage(fill_source.Scale(progress_width, fill_source.GetHeight()));
-        last_progress_width = progress_width;
-    }
+    spinner_sprite.SetImage(spinner_frames[frame_index]);
 }
 Plymouth.SetRefreshFunction(refresh_callback);
 SCRIPTEOF
@@ -539,6 +545,7 @@ if [ -d binary/boot/grub ] && [ -f config/bootloaders/grub-pc/grub.cfg ]; then
     cp config/bootloaders/grub-pc/splash.png binary/boot/grub/meles/splash.png
     cp config/bootloaders/grub-pc/selected.png binary/boot/grub/meles/selected.png
     cp config/bootloaders/grub-pc/meles-title.pf2 binary/boot/grub/meles/meles-title.pf2
+    cp config/bootloaders/grub-pc/meles-brand.pf2 binary/boot/grub/meles/meles-brand.pf2
     cp config/bootloaders/grub-pc/meles-menu.pf2 binary/boot/grub/meles/meles-menu.pf2
 fi
 

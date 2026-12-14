@@ -127,7 +127,7 @@ elif [ "$1" == "--set-theme" ]; then
     exit 0
 
 elif [ "$1" == "--font-scale" ]; then
-    MEVCUT_OLCEK=$(gsettings get org.gnome.desktop.interface text-scaling-factor)
+    MEVCUT_OLCEK=$(gsettings get org.gnome.desktop.interface text-scaling-factor | tr -d "'")
     YENI_OLCEK=$(yad --scale --title="Yazı Tipi Boyutu (Ölçekleme)" --width=400 --center \
         --text="Sistem genelindeki yazı tipi boyutunu ayarlayın (Varsayılan: 1.00)" \
         --value="${MEVCUT_OLCEK}" --min-value="0.75" --max-value="1.50" --step="0.05" \
@@ -139,9 +139,16 @@ elif [ "$1" == "--font-scale" ]; then
     exit 0
 
 elif [ "$1" == "--set-panel" ]; then
-    MEVCUT_BOYUT=$(dconf read /org/gnome/shell/extensions/dash-to-panel/panel-size || echo "46")
-    MEVCUT_OPAKLIK=$(dconf read /org/gnome/shell/extensions/dash-to-panel/trans-panel-opacity || echo "0.9")
-    OPAKLIK_YUZDE=$(echo "$MEVCUT_OPAKLIK * 100" | bc | cut -d'.' -f1)
+    MEVCUT_BOYUT=$(dconf read /org/gnome/shell/extensions/dash-to-panel/panel-size 2>/dev/null | tr -d "'" || echo "46")
+    MEVCUT_OPAKLIK=$(dconf read /org/gnome/shell/extensions/dash-to-panel/trans-panel-opacity 2>/dev/null | tr -d "'" || echo "0.9")
+    MEVCUT_OPAKLIK="${MEVCUT_OPAKLIK:-0.9}"
+
+    # bc yoksa fallback hesaplama
+    if command -v bc &>/dev/null; then
+        OPAKLIK_YUZDE=$(echo "$MEVCUT_OPAKLIK * 100" | bc | cut -d'.' -f1)
+    else
+        OPAKLIK_YUZDE="90"
+    fi
 
     DEGERLER=$(yad --form --title="Görev Çubuğu Ayarları" --width=450 --center \
         --text="Görev çubuğu (Panel) detaylarını özelleştirin:" \
@@ -157,7 +164,12 @@ elif [ "$1" == "--set-panel" ]; then
         SEFFAFLIK=$(echo "$DEGERLER" | awk -F'|' '{print $3}' | cut -d',' -f1)
         GIZLE=$(echo "$DEGERLER" | awk -F'|' '{print $4}')
 
-        OPACITY_VAL=$(echo "scale=2; $SEFFAFLIK / 100" | bc)
+        if command -v bc &>/dev/null; then
+            OPACITY_VAL=$(echo "scale=2; $SEFFAFLIK / 100" | bc | sed 's/^\./0./')
+        else
+            OPACITY_VAL="0.$SEFFAFLIK"
+        fi
+
         dconf write /org/gnome/shell/extensions/dash-to-panel/panel-position "'$KONUM'"
         dconf write /org/gnome/shell/extensions/dash-to-panel/panel-size "$YUKSEKLIK"
         dconf write /org/gnome/shell/extensions/dash-to-panel/trans-use-custom-opacity true

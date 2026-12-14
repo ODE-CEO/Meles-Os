@@ -49,7 +49,7 @@ while true; do
         ONCEKI_SARJ_DURUMU="$STATUS"
 
         # Pil Düşük Seviye Uyarıları
-        if [ "$STATUS" == "Discharging" ]; then
+        if [ "$STATUS" == "Discharging" ] && [ -n "$CAPACITY" ] && [ "$CAPACITY" -eq "$CAPACITY" ] 2>/dev/null; then
             if [ "$CAPACITY" -le 10 ] && [ "$UYARI_10_VERILDI" -eq 0 ]; then
                 bildir "🚨 KRİTİK PİL SEVİYESİ!" "Kalan Şarj: %$CAPACITY. Cihaz kapanabilir, şarja takın!" "battery-caution" "critical"
                 UYARI_10_VERILDI=1

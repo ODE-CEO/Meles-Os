@@ -58,22 +58,32 @@ set default=0
 set timeout=15
 set timeout_style=menu
 
-menuentry "1 - Live Oturum (RAM'den calistir)" --class meles {
-    linux /live/vmlinuz boot=live components toram locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
+menuentry "1 - Live Oturum (Standart - 2GB+ RAM)" --class meles {
+    linux /live/vmlinuz boot=live components zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=20 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
     initrd /live/initrd.img
 }
 
-menuentry "2 - Dogrudan kuruluma gec" --class meles {
-    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash panic_print=0x3f meles_mode=install systemd.unit=multi-user.target live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
+menuentry "2 - Live Oturum (RAM'den calistir - 4GB+ RAM)" --class meles {
+    linux /live/vmlinuz boot=live components toram locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
     initrd /live/initrd.img
 }
 
-menuentry "3 - Guvenli mod (Live, nomodeset)" --class meles {
-    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr nomodeset noapic noacpi panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
+menuentry "3 - Dogrudan kuruluma gec" --class meles {
+    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=install systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
     initrd /live/initrd.img
 }
 
-menuentry "4 - BIOS / UEFI ayarlarina don" --class meles {
+menuentry "4 - Kurtarma menusune git" --class meles {
+    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
+    initrd /live/initrd.img
+}
+
+menuentry "5 - Guvenli mod (Live, nomodeset)" --class meles {
+    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
+    initrd /live/initrd.img
+}
+
+menuentry "6 - BIOS / UEFI ayarlarina don" --class meles {
     if [ "$grub_platform" = "efi" ]; then
         fwsetup
     else
@@ -90,66 +100,76 @@ cp config/bootloaders/grub-pc/grub.cfg config/bootloaders/grub-efi/loopback.cfg 
 cat << 'THEME_EOF' > config/bootloaders/grub-pc/theme.txt
 desktop-image: "splash.png"
 title-text: ""
+title-color: "#f4f7ff"
 
 + label {
     text = "M"
-    font = "Meles Title Bold 42"
-    color = "#f4f7ff"
+    font = "Meles Title Bold 48"
+    color = "#38bdf8"
     align = "center"
-    left = 44%
-    top = 7%
-    width = 12%
-    height = 60
+    left = 46%
+    top = 8%
+    width = 8%
+    height = 70
 }
 
 + label {
     text = "MELES OS"
-    font = "Meles Brand Bold 28"
+    font = "Meles Brand Bold 34"
     color = "#f4f7ff"
     align = "center"
-    left = 30%
-    top = 16%
-    width = 40%
-    height = 48
+    left = 33%
+    top = 18%
+    width = 34%
+    height = 56
 }
 
 + label {
-    text = "26B40 SIFIR  -  Canli oturum veya kurulum secin"
-    font = "Meles Menu Regular 18"
-    color = "#a9bad1"
+    text = "MELES OS 26B40  -  Canli oturum veya kurulum secin"
+    font = "Meles Menu Regular 20"
+    color = "#d8d8d8"
     align = "center"
     left = 25%
-    top = 25%
+    top = 28%
     width = 50%
-    height = 32
+    height = 36
 }
 
 + boot_menu {
     left = 10%
-    top = 34%
+    top = 38%
     width = 80%
-    height = 52%
-    item_font = "Meles Menu Regular 18"
-    item_color = "#dce7f5"
-    selected_item_color = "#55adff"
+    height = 50%
+    item_font = "Meles Menu Regular 20"
+    item_color = "#e0e0e0"
+    selected_item_color = "#ffffff"
     selected_item_pixmap = "selected.png"
-    item_height = 44
-    item_padding = 4
-    item_spacing = 3
+    item_height = 48
+    item_padding = 6
+    item_spacing = 5
     scrollbar = false
 }
 THEME_EOF
-convert -size 960x44 xc:none -fill '#245edb' \
-    -draw 'roundrectangle 0,0 959,43 12,12' \
+convert -size 960x540 xc:'#0a0a12' \
+    \( "$ASIL_DIZIN/meleslogo.png" -resize 220x220 \) \
+    -gravity center -geometry +0-60 -composite \
+    -fill '#38bdf8' -font DejaVu-Sans-Bold -pointsize 26 \
+    -gravity center -annotate +0+110 "MELES OS 26B40" \
+    -fill '#b8b8b8' -font DejaVu-Sans -pointsize 16 \
+    -gravity center -annotate +0+150 "Güvenli, Hızlı ve Modern Debian Tabanlı İşletim Sistemi" \
+    -type TrueColor -depth 8 PNG24:config/bootloaders/grub-pc/splash.png
+
+convert -size 960x56 xc:none -fill '#2a2a3a' -stroke '#38bdf8' -strokewidth 2 \
+    -draw 'roundrectangle 0,0 959,55 14,14' \
     -type TrueColorMatte -depth 8 \
     PNG32:config/bootloaders/grub-pc/selected.png
-grub-mkfont --size=42 --name="Meles Title" \
+grub-mkfont --size=48 --name="Meles Title" \
     --output=config/bootloaders/grub-pc/meles-title.pf2 \
     /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
-grub-mkfont --size=28 --name="Meles Brand" \
+grub-mkfont --size=34 --name="Meles Brand" \
     --output=config/bootloaders/grub-pc/meles-brand.pf2 \
     /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
-grub-mkfont --size=18 --name="Meles Menu" \
+grub-mkfont --size=20 --name="Meles Menu" \
     --output=config/bootloaders/grub-pc/meles-menu.pf2 \
     /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 cp config/bootloaders/grub-pc/grub.cfg config/bootloaders/grub-efi/grub.cfg || true
@@ -166,28 +186,38 @@ menu hshift 0
 menu width 82
 menu title MELES OS 26B40 SIFIR - BOOT
 menu background splash.png
-menu color title * #FF55ADFF *
+menu color title * #FFFFFFFF *
 menu color border * #00000000 #00000000 none
-menu color sel * #FF05080F #FF55ADFF none
-menu color unsel * #FFDCE7F5 * none
+menu color sel * #FF050505 #FFFFFFFF none
+menu color unsel * #FFD8D8D8 * none
 
 label live
-    menu label 1 - Live Oturum (RAM'den calistir)
+    menu label 1 - Live Oturum (Standart - 2GB+ RAM)
     kernel /live/vmlinuz
-    append initrd=/live/initrd.img boot=live components toram locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
+    append initrd=/live/initrd.img boot=live components zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=20 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
+
+label livetoram
+    menu label 2 - Live Oturum (RAM'den calistir - 4GB+ RAM)
+    kernel /live/vmlinuz
+    append initrd=/live/initrd.img boot=live components toram locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
 
 label install
-    menu label 2 - Dogrudan kuruluma gec
+    menu label 3 - Dogrudan kuruluma gec
     kernel /live/vmlinuz
-    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash panic_print=0x3f meles_mode=install systemd.unit=multi-user.target live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
+    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=install systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
+
+label recovery
+    menu label 4 - Kurtarma menusune git
+    kernel /live/vmlinuz
+    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
 
 label failsafe
-    menu label 3 - Guvenli mod (Live, nomodeset)
+    menu label 5 - Guvenli mod (Live, nomodeset)
     kernel /live/vmlinuz
-    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr nomodeset noapic noacpi panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
+    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
 
 label firmware
-    menu label 4 - BIOS / UEFI ayarlarina don (yeniden baslat)
+    menu label 6 - BIOS / UEFI ayarlarina don (yeniden baslat)
     kernel reboot.c32
 ISO_EOF
 
