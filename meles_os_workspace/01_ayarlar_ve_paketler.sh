@@ -15,22 +15,29 @@ lb config \
     --cache true \
     --cache-packages true \
     --cache-stages "bootstrap chroot" \
-    --bootappend-live "boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash noprompt hostname=demo live-config.hostname=demo live-config.user-fullname=Meles_Os_Kullanici live-config.username=meles"
+    --bootappend-live "boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 noprompt hostname=demo live-config.hostname=demo live-config.user-fullname=Meles_Os_Kullanici live-config.username=meles"
 
-echo ">>> Boot ekranı (GRUB/Syslinux) için siyah arka plan tasarlanıyor..."
+echo ">>> GRUB ve Syslinux için siyah-beyaz, M logolu açılış görseli hazırlanıyor..."
 mkdir -p config/bootloaders/isolinux
 mkdir -p config/bootloaders/grub-pc
-convert -size 640x480 xc:'#0b1c42' \
-    -sparse-color Barycentric '0,0 #081327 0,479 #173a78 639,0 #102958 639,479 #0d1d42' \
+convert -size 640x480 xc:'#050505' \
+    \( "$ASIL_DIZIN/meleslogo.png" -trim +repage -resize 145x145 \) \
+    -gravity North -geometry +0+48 -composite \
+    -fill white -font DejaVu-Sans-Bold -pointsize 30 \
+    -gravity North -annotate +0+218 "MELES OS" \
+    -fill '#b8b8b8' -font DejaVu-Sans -pointsize 16 \
+    -annotate +0+263 "Canli oturum veya kurulumu secin" \
     -type TrueColor -depth 8 PNG24:config/bootloaders/isolinux/splash.png
-convert -size 1600x900 xc:'#0b1c42' \
-    -sparse-color Barycentric '0,0 #081327 0,899 #173a78 1599,0 #102958 1599,899 #0d1d42' \
-    -fill '#102653' -draw 'polygon 220,0 390,0 770,900 550,900' \
-    -fill '#132d60' -draw 'polygon 790,0 870,0 1260,900 1160,900' \
-    -fill '#0b1524' -draw 'rectangle 0,0 1599,8' \
-    -fill '#168cff' -draw 'rectangle 0,0 1599,3' \
-    -fill '#0b1524' -draw 'rectangle 0,892 1599,899' \
-    -fill '#168cff' -draw 'rectangle 0,896 1599,899' \
+convert -size 1600x900 xc:'#050505' \
+    \( "$ASIL_DIZIN/meleslogo.png" -trim +repage -resize 220x220 \) \
+    -gravity North -geometry +0+150 -composite \
+    -fill white -font DejaVu-Sans-Bold -pointsize 52 \
+    -gravity North -annotate +0+405 "MELES OS" \
+    -fill '#b8b8b8' -font DejaVu-Sans -pointsize 24 \
+    -annotate +0+470 "CANLI OTURUM  |  KURULUM" \
+    -stroke '#777777' -strokewidth 2 -fill none \
+    -draw 'roundrectangle 650,565 950,575 5,5' \
+    -stroke none -fill white -draw 'roundrectangle 652,567 720,573 3,3' \
     -type TrueColor -depth 8 \
     PNG24:config/bootloaders/grub-pc/splash.png
 
@@ -100,17 +107,26 @@ gnome-software-plugin-flatpak
 flatpak
 gir1.2-ayatanaappindicator3-0.1
 
-# --- OFİS VE ÜRETKENLİK (LIBREOFFICE) ---
-libreoffice
-libreoffice-gtk3
-libreoffice-l10n-tr
+# --- TELEFON BAĞLANTISI (HAZIR PAKETLER) ---
+gnome-shell-extension-gsconnect
+adb
 
-# --- OYUN, WINE VE WINDOWS KÖPRÜSÜ MOTORLARI ---
-wine64
-winetricks
-cabextract
-gamemode
-libgamemodeauto0
+# --- YEDEKLEME VE KURTARMA ARAÇLARI ---
+timeshift
+deja-dup
+rsync
+smartmontools
+gparted
+parted
+testdisk
+ntfs-3g
+dosfstools
+squashfs-tools
+
+# --- OFİS VE ÜRETKENLİK ---
+evince
+
+# --- GRAFİK VE DONANIM ARAÇLARI ---
 goverlay
 mangohud
 vkbasalt
@@ -122,7 +138,10 @@ mesa-vulkan-drivers
 vulkan-tools
 psmisc
 procps
-lutris
+
+# --- YAZILIM GELİŞTİRME ---
+geany
+git
 
 # --- PYTHON VE MELES MOTORU GEREKSİNİMLERİ ---
 python3
@@ -138,11 +157,15 @@ plymouth-themes
 # --- SİSTEM ARAÇLARI, HIZLI ERİŞİM VE YÖNETİM ---
 calamares
 calamares-settings-debian
+grub-pc-bin
+grub-efi-amd64-bin
+efibootmgr
 qml-module-qtquick2
 qml-module-qtquick-controls2
 qml-module-qtquick-layouts
 qml-module-qtquick-window2
 qml-module-qtgraphicaleffects
+xdotool
 zenity
 yad
 imagemagick
