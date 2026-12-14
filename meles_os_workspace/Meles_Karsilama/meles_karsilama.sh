@@ -4,7 +4,6 @@
 # Standart: Saf Bash + YAD/GTK3 | Tam Koyu Mod & Eksiksiz Entegrasyon
 # ==============================================================================
 
-export GTK_THEME="Adwaita:dark"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BELGELER_DIR="$SCRIPT_DIR/belgeler"
 AUTOSTART_DIR="$HOME/.config/autostart"
@@ -13,10 +12,7 @@ ILK_ACILIS=false
 
 if [ "${1:-}" == "--first-run" ]; then
     ILK_ACILIS=true
-    if [ -f "$HOME/.local/state/meles/welcome-shown" ]; then
-        rm -f "$AUTOSTART_FILE"
-        exit 0
-    fi
+    # Karşılama ekranı her zaman açılacak, "bir daha gösterme" sorusu çıkarmayacak
 fi
 
 # ------------------------------------------------------------------------------
@@ -58,23 +54,25 @@ elif [ "$1" == "--act-3" ]; then
 
 # [ 4 ] Meles Araçlar Merkezi
 elif [ "$1" == "--act-4" ]; then
-    if [ -f "$SCRIPT_DIR/meles_araclar.sh" ]; then
-        bash "$SCRIPT_DIR/meles_araclar.sh" &
-    elif command -v meles-araclar &>/dev/null; then
+    if command -v meles-araclar &>/dev/null; then
         meles-araclar &
+    elif [ -x "$SCRIPT_DIR/meles_araclar.sh" ]; then
+        bash "$SCRIPT_DIR/meles_araclar.sh" &
     else
-        yad --info --text="Meles Araçlar Merkezi başlatılıyor..." --center --timeout=2 --no-buttons
+        yad --error --title="Meles Araçlar" \
+            --text="Meles Araçlar Merkezi bulunamadı." --center
     fi
     exit 0
 
 # [ 5 ] Özelleştirme ve İnce Ayar
 elif [ "$1" == "--act-5" ]; then
-    if [ -f "$SCRIPT_DIR/meles_ince_ayar.sh" ]; then
-        bash "$SCRIPT_DIR/meles_ince_ayar.sh" &
-    elif command -v meles-ince-ayar &>/dev/null; then
+    if command -v meles-ince-ayar &>/dev/null; then
         meles-ince-ayar &
+    elif [ -x "$SCRIPT_DIR/meles_ince_ayar.sh" ]; then
+        bash "$SCRIPT_DIR/meles_ince_ayar.sh" &
     else
-        yad --info --text="İnce Ayar ve Özelleştirme başlatılıyor..." --center --timeout=2 --no-buttons
+        yad --error --title="Meles İnce Ayar" \
+            --text="İnce Ayar uygulaması bulunamadı." --center
     fi
     exit 0
 
@@ -95,14 +93,15 @@ elif [ "$1" == "--act-8" ]; then
 
 # [ 9 ] Uygulamalar Kurun (Mağaza & Paket Yöneticisi)
 elif [ "$1" == "--act-9" ]; then
-    if command -v synaptic &>/dev/null; then
+    PAKET_MERKEZI="/usr/local/bin/meles-hizli-yukleyici.sh"
+    if [ -x "$PAKET_MERKEZI" ]; then
+        "$PAKET_MERKEZI" &
+    elif command -v synaptic-pkexec &>/dev/null; then
         synaptic-pkexec &
-    elif command -v gnome-software &>/dev/null; then
-        gnome-software &
-    elif [ -f "$SCRIPT_DIR/meles_araclar.sh" ]; then
-        bash "$SCRIPT_DIR/meles_araclar.sh" &
     else
-        yad --info --text="Paket ve Uygulama Yöneticisi başlatılıyor..." --center --timeout=2 --no-buttons
+        yad --error --title="Meles Paket Merkezi" \
+            --text="Grafik paket yöneticisi bulunamadı. Synaptic paketinin kurulu olduğunu doğrulayın." \
+            --center
     fi
     exit 0
 
@@ -139,12 +138,12 @@ yad --plug=$KEY --tabnum=1 --form --columns=2 \
     --field="  [ 2 ]  Kullanım Kılavuzu:FBTN" "bash \"$0\" --act-2" \
     --field="  [ 3 ]  GitHub Adresi:FBTN" "bash \"$0\" --act-3" \
     --field="  [ 4 ]  Meles Araçları:FBTN" "bash \"$0\" --act-4" \
-    --field="  [ 5 ]  Özelleştirme ve Ayarlar:FBTN" "bash \"$0\" --act-5" \
+    --field="  [ 5 ]  Tema ve Özelleştirme:FBTN" "bash \"$0\" --act-5" \
     --field="":LBL "" \
     --field="  [ 6 ]  Discord Topluluğu:FBTN" "bash \"$0\" --act-6" \
     --field="  [ 7 ]  Tanıtım Videoları:FBTN" "bash \"$0\" --act-7" \
     --field="  [ 8 ]  Katkıda Bulunun:FBTN" "bash \"$0\" --act-8" \
-    --field="  [ 9 ]  Uygulamalar Kurun:FBTN" "bash \"$0\" --act-9" \
+    --field="  [ 9 ]  Uygulamalar ve Paket Kurma:FBTN" "bash \"$0\" --act-9" \
     --field="  [ 10 ] İşletim Sistemi Turu:FBTN" "bash \"$0\" --act-10" \
     >/dev/null 2>&1 &
 
@@ -181,10 +180,7 @@ if [ $RET_CODE -eq 2 ]; then
     bash "$0" --act-hakkinda &
 fi
 
-if [ "$ILK_ACILIS" == "true" ]; then
-    mkdir -p "$HOME/.local/state/meles"
-    touch "$HOME/.local/state/meles/welcome-shown"
-    rm -f "$AUTOSTART_FILE"
-fi
+# Karşılama ekranı her oturumda açılır; autostart dosyası silinmez.
+# (Kullanıcıya "bir daha gösterme" seçeneği sunulmaz.)
 
 exit 0

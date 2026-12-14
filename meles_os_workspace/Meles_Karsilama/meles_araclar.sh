@@ -103,7 +103,22 @@ fi
 # 3. YÖNETİM VE SİSTEM ARAÇLARI ÇAĞRICILARI
 # ------------------------------------------------------------------------------
 if [ "$1" == "--act-yedek" ]; then
-    timeshift-gtk 2>/dev/null || pkexec timeshift-launcher 2>/dev/null || deja-dup 2>/dev/null || yad --info --text="Timeshift kurulu değil." --timeout=2 &
+    if [ -x /usr/local/bin/meles-yedekleme ]; then
+        /usr/local/bin/meles-yedekleme &
+    else
+        timeshift-launcher 2>/dev/null || pkexec timeshift-launcher 2>/dev/null || deja-dup 2>/dev/null || yad --info --text="Timeshift kurulu değil." --timeout=2 &
+    fi
+    exit 0
+elif [ "$1" == "--act-telefon" ]; then
+    if [ -x /usr/local/bin/meles-telefon ]; then
+        /usr/local/bin/meles-telefon &
+    elif command -v gnome-extensions &>/dev/null; then
+        gnome-extensions prefs gsconnect@andyholmes.github.io &
+    elif command -v kdeconnect-app &>/dev/null; then
+        kdeconnect-app &
+    else
+        yad --info --text="Telefon bağlantı uygulaması (KDE Connect) kurulu değil." --timeout=2 &
+    fi
     exit 0
 elif [ "$1" == "--act-liveiso" ]; then
     systemback 2>/dev/null || refractasnapshot-gui 2>/dev/null || isodumper 2>/dev/null || yad --info --text="Canlı ISO Aracı hazırlanıyor..." --timeout=2 &
@@ -178,7 +193,8 @@ uygulamalari_tara | yad --plug=$KEY --tabnum=1 --list \
 yad --plug=$KEY --tabnum=2 --form --columns=2 \
     --text="$HEADER_TEXT" \
     --field="  [ 1 ]  Anlık Sistem Yedekleme (Timeshift):FBTN" "bash \"$0\" --act-yedek" \
-    --field="  [ 2 ]  Live ISO Oluşturucu:FBTN" "bash \"$0\" --act-liveiso" \
+    --field="  [ 2 ]  Telefon Bağlantısı (KDE Connect):FBTN" "bash \"$0\" --act-telefon" \
+    --field="  [ 3 ]  Live ISO Oluşturucu:FBTN" "bash \"$0\" --act-liveiso" \
     --field="  [ 14 ] Disk Bölümleme ve Format (GParted):FBTN" "bash \"$0\" --act-disk" \
     --field="  Sistem Görev Yöneticisi (Task Manager):FBTN" "bash \"$0\" --act-taskman" \
     &

@@ -1,30 +1,55 @@
 #!/bin/bash
+set -o pipefail
 # ==============================================================================
-# MELES OS: İNCE AYAR VE ÖZELLEŞTİRME MERKEZİ (MELES TWEAK - GNOME EDITION)
+# MELES OS: GELİŞMİŞ İNCE AYAR VE ÖZELLEŞTİRME MERKEZİ (MELES TWEAK - PRO EDITION)
 # Standart: Saf Bash + YAD/GTK3 | GNOME Shell + Dash-to-Panel + ArcMenu
 # ==============================================================================
 
-export GTK_THEME="Adwaita:dark"
+export LC_NUMERIC=C
+export GTK_THEME="${GTK_THEME:-Adwaita:dark}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP_DIR="$HOME/.config/meles_panel_backups"
 mkdir -p "$BACKUP_DIR"
+
+LOGO_FILE="/usr/share/icons/meleslogo.png"
+if [ ! -f "$LOGO_FILE" ] && [ -f "$SCRIPT_DIR/../meleslogo.png" ]; then
+    LOGO_FILE="$SCRIPT_DIR/../meleslogo.png"
+fi
 
 # ------------------------------------------------------------------------------
 # 0. SİSTEM MEVCUT DURUMUNU TESPİT ETME (SİSTEM OKUYUCU)
 # ------------------------------------------------------------------------------
 PRIMARY_DISPLAY=$(xrandr --query 2>/dev/null | grep ' connected' | head -n 1 | awk '{print $1}')
 [ -z "$PRIMARY_DISPLAY" ] && PRIMARY_DISPLAY="eDP-1"
-RESOLUTIONS=$(xrandr --query 2>/dev/null | awk '/ connected/{flag=1; next} /^[a-zA-Z]/{flag=0} flag {print $1}' | tr '\n' '!')
+RESOLUTIONS=$(xrandr --query 2>/dev/null | awk '/ connected/{flag=1; next} /^[a-zA-Z]/{flag=0} flag {print $1}' | sort -u | tr '\n' '!')
 [ -z "$RESOLUTIONS" ] && RESOLUTIONS="1920x1080!1366x768!1280x720"
 
 GTK_THEMES=$(find /usr/share/themes "$HOME/.themes" -maxdepth 1 -type d 2>/dev/null | awk -F'/' '{print $NF}' | grep -v '^themes$' | sort -u | tr '\n' '!')
+[ -z "$GTK_THEMES" ] && GTK_THEMES="Adwaita-dark!Adwaita"
+
 ICON_THEMES=$(find /usr/share/icons "$HOME/.icons" -maxdepth 1 -type d 2>/dev/null | awk -F'/' '{print $NF}' | grep -v '^icons$' | sort -u | tr '\n' '!')
-CURRENT_HOSTNAME=$(hostname)
+[ -z "$ICON_THEMES" ] && ICON_THEMES="Papirus-Dark!Papirus!Adwaita"
+
+CURSOR_THEMES=$(find /usr/share/icons "$HOME/.icons" -maxdepth 2 -name "cursors" -type d 2>/dev/null | awk -F'/' '{print $(NF-1)}' | sort -u | tr '\n' '!')
+[ -z "$CURSOR_THEMES" ] && CURSOR_THEMES="Adwaita"
+
+WALLPAPER_DIRS=("/usr/share/backgrounds/meles" "$SCRIPT_DIR/../arkaplanlar" "/usr/share/backgrounds")
+WALLPAPERS="Mevcut Duvar Kağıdını Koru"
+for wdir in "${WALLPAPER_DIRS[@]}"; do
+    if [ -d "$wdir" ]; then
+        while IFS= read -r wfile; do
+            [ -n "$wfile" ] && WALLPAPERS+="!$wfile"
+        done < <(find "$wdir" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) 2>/dev/null | sort)
+    fi
+done
+
+CURRENT_HOSTNAME=$(hostname 2>/dev/null || echo "meles")
 AYAR_HATALARI=()
 
 gsettings() {
     local output
     if output=$(command gsettings "$@" 2>&1); then
+        [ -n "$output" ] && printf '%s\n' "$output"
         return 0
     else
         AYAR_HATALARI+=("$*: ${output:-komut başarısız oldu}")
@@ -32,13 +57,21 @@ gsettings() {
     fi
 }
 
+gsettings_quiet() {
+    command gsettings "$@" >/dev/null 2>&1 || true
+}
+
 ayar_sonuc() {
     local mesaj="$1"
     if [ "${#AYAR_HATALARI[@]}" -gt 0 ]; then
+        [ "${MELES_TWEAK_BATCH:-0}" = "1" ] && return 1
         yad --warning --title="Meles İnce Ayar" --center --width=680 \
             --text="$mesaj\n\nUygulanamayan ayarlar:\n$(printf '%s\n' "${AYAR_HATALARI[@]}")"
+        return 1
     else
+        [ "${MELES_TWEAK_BATCH:-0}" = "1" ] && return 0
         yad --info --title="Meles İnce Ayar" --text="$mesaj" --center --timeout=2 --no-buttons
+        return 0
     fi
 }
 
@@ -46,131 +79,261 @@ ayar_sonuc() {
 # 1. GERÇEK SİSTEM AKSİYONLARI VE UYGULAYICILAR (CALLBACKS - GNOME UYUMLU)
 # ------------------------------------------------------------------------------
 
-# --- SEKME 1: PANEL UYGULA ---
+# --- SEKME 1: PANEL VE SAAT UYGULA ---
 if [ "$1" == "--apply-panel" ]; then
-    KONUM="$2"
-    STIL="$3"
-    
-    if ! gsettings list-schemas | grep -Fxq "org.gnome.shell.extensions.dash-to-panel"; then
-        AYAR_HATALARI+=("Dash-to-Panel uzantısı yüklenmedi")
-        ayar_sonuc "Görev çubuğu ayarlanamadı."
-        exit 0
-    fi
-    gnome-extensions enable dash-to-panel@jderose9.github.com 2>/dev/null || true
-
-    case "$KONUM" in
-        "Alt (Horizontal)")
-            gsettings set org.gnome.shell.extensions.dash-to-panel panel-position 'BOTTOM'
-            ;;
-        "Üst (Horizontal)")
-            gsettings set org.gnome.shell.extensions.dash-to-panel panel-position 'TOP'
-            ;;
-        "Sol (Vertical)")
-            gsettings set org.gnome.shell.extensions.dash-to-panel panel-position 'LEFT'
-            ;;
-        "Sağ (Vertical)")
-            gsettings set org.gnome.shell.extensions.dash-to-panel panel-position 'RIGHT'
-            ;;
+    case "$2" in
+        "Alt (Horizontal)") KONUM="BOTTOM" ;;
+        "Üst (Horizontal)") KONUM="TOP" ;;
+        "Sol (Vertical)") KONUM="LEFT" ;;
+        "Sağ (Vertical)") KONUM="RIGHT" ;;
+        *) KONUM="" ;;
     esac
+    if [ -z "$KONUM" ]; then
+        KONUM=$(command gsettings get org.gnome.shell.extensions.dash-to-panel panel-position 2>/dev/null | tr -d "'")
+    fi
+    [ -n "$KONUM" ] || KONUM="BOTTOM"
+    STIL="$3"
+    BOYUT="$4"
+    OPAKLIK="$5"
+    OTO_GIZLE="$6"
+    ARCMENU_STIL="$7"
+    SAAT_24="$8"
+    SANIYE="$9"
+    TARIH="${10}"
+    HAFTAGUN="${11}"
 
+    gsettings set org.gnome.shell.extensions.dash-to-panel panel-position "$KONUM"
     if [ "$STIL" == "Modern Docklike İkon Modu" ]; then
-        gsettings set org.gnome.shell.extensions.dash-to-panel panel-size 36
         gsettings set org.gnome.shell.extensions.dash-to-panel appicon-margin 4
         gsettings set org.gnome.shell.extensions.dash-to-panel appicon-padding 6
-    else
-        gsettings set org.gnome.shell.extensions.dash-to-panel panel-size 30
+    elif [ "$STIL" == "Standart Görev Listesi" ]; then
         gsettings set org.gnome.shell.extensions.dash-to-panel appicon-margin 2
         gsettings set org.gnome.shell.extensions.dash-to-panel appicon-padding 4
+    elif [ "$STIL" == "Kompakt İş İstasyonu" ]; then
+        gsettings set org.gnome.shell.extensions.dash-to-panel appicon-margin 1
+        gsettings set org.gnome.shell.extensions.dash-to-panel appicon-padding 2
     fi
 
-    ayar_sonuc "Panel ayarları uygulandı."
-    exit 0
+    if [[ "$BOYUT" =~ ^[0-9]+$ ]] && [ "$BOYUT" -ge 20 ] && [ "$BOYUT" -le 72 ]; then
+        gsettings set org.gnome.shell.extensions.dash-to-panel panel-size "$BOYUT"
+    fi
+
+    if [[ "$OPAKLIK" =~ ^[0-9]+$ ]]; then
+        OP_VAL=$(awk "BEGIN {printf \"%.2f\", $OPAKLIK/100}")
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-panel-opacity "$OP_VAL"
+    fi
+
+    if [ "$OTO_GIZLE" == "TRUE" ]; then
+        gsettings set org.gnome.shell.extensions.dash-to-panel intellihide true
+    elif [ "$OTO_GIZLE" == "FALSE" ]; then
+        gsettings set org.gnome.shell.extensions.dash-to-panel intellihide false
+    fi
+
+    if [ -n "$ARCMENU_STIL" ] && [ "$ARCMENU_STIL" != "Mevcut Düzeni Koru" ]; then
+        gsettings set org.gnome.shell.extensions.arcmenu menu-layout "$ARCMENU_STIL"
+    fi
+
+    if [ "$SAAT_24" == "12 Saat (AM/PM)" ]; then
+        gsettings set org.gnome.desktop.interface clock-format '12h'
+    elif [ "$SAAT_24" == "24 Saat" ]; then
+        gsettings set org.gnome.desktop.interface clock-format '24h'
+    fi
+    [ "$SANIYE" == "TRUE" ] && gsettings set org.gnome.desktop.interface clock-show-seconds true || { [ "$SANIYE" == "FALSE" ] && gsettings set org.gnome.desktop.interface clock-show-seconds false; }
+    [ "$TARIH" == "TRUE" ] && gsettings set org.gnome.desktop.interface clock-show-date true || { [ "$TARIH" == "FALSE" ] && gsettings set org.gnome.desktop.interface clock-show-date false; }
+    [ "$HAFTAGUN" == "TRUE" ] && gsettings set org.gnome.desktop.interface clock-show-weekday true || { [ "$HAFTAGUN" == "FALSE" ] && gsettings set org.gnome.desktop.interface clock-show-weekday false; }
+
+    gnome-extensions enable dash-to-panel@jderose9.github.com 2>/dev/null || true
+
+    ayar_sonuc "Panel ve saat ayarları uygulandı."
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+    exit $?
 
 # --- PANEL YEDEKLE / GERİ YÜKLE ---
 elif [ "$1" == "--backup-panel" ]; then
     BACKUP_FILE="$BACKUP_DIR/dtp_backup_$(date +%d.%m.%Y_%H.%M.%S).dconf"
-    dconf dump /org/gnome/shell/extensions/dash-to-panel/ > "$BACKUP_FILE" 2>/dev/null || true
+    if ! dconf dump /org/gnome/shell/extensions/dash-to-panel/ > "$BACKUP_FILE"; then
+        AYAR_HATALARI+=("Panel ayarları yedeklenemedi")
+        rm -f "$BACKUP_FILE"
+        ayar_sonuc "Panel yedeği alınamadı."
+        exit 1
+    fi
     yad --info --text="Panel yedeği alındı:\n$BACKUP_FILE" --center --timeout=3
     exit 0
 
 elif [ "$1" == "--reset-panel" ]; then
-    dconf reset -f /org/gnome/shell/extensions/dash-to-panel/ 2>/dev/null || AYAR_HATALARI+=("Panel ayarları sıfırlanamadı")
-    gsettings set org.gnome.shell.extensions.dash-to-panel panel-position 'BOTTOM' 2>/dev/null || true
-    gsettings set org.gnome.shell.extensions.dash-to-panel panel-size 30 2>/dev/null || true
-    gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-bg true 2>/dev/null || true
-    gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#000000' 2>/dev/null || true
-    gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true 2>/dev/null || true
-    gsettings set org.gnome.shell.extensions.dash-to-panel trans-panel-opacity 1.0 2>/dev/null || true
-    gsettings set org.gnome.shell.extensions.dash-to-panel show-apps-icon-file '/usr/share/icons/meleslogo.png' 2>/dev/null || true
+    dconf reset -f /org/gnome/shell/extensions/dash-to-panel/ ||
+        AYAR_HATALARI+=("Panel ayarları sıfırlanamadı")
+    gsettings set org.gnome.shell.extensions.dash-to-panel panel-position 'BOTTOM'
+    gsettings set org.gnome.shell.extensions.dash-to-panel panel-size 30
+    gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-bg true
+    gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#000000'
+    gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true
+    gsettings set org.gnome.shell.extensions.dash-to-panel trans-panel-opacity 1.0
+    gsettings set org.gnome.shell.extensions.dash-to-panel show-apps-icon-visible false
     ayar_sonuc "Varsayılan Meles Titanium paneline dönüldü."
+    exit $?
+
+# --- TEMA ÖNİZLEME (GÖRSEL) ---
+elif [ "$1" == "--onizle-tema" ]; then
+    TEMA_ADI="$2"
+    ONIZLEME="/tmp/meles-tema-onizleme.png"
+    case "$TEMA_ADI" in
+        Titanium*) ARKA="#0f141b"; ON="#f8fafc"; VURGU="#38bdf8"; PANEL="#11151b" ;;
+        Obsidian*) ARKA="#000000"; ON="#ffffff"; VURGU="#94a3b8"; PANEL="#000000" ;;
+        Midnight*) ARKA="#091224"; ON="#e2e8f0"; VURGU="#60a5fa"; PANEL="#0f1b33" ;;
+        Nord*)     ARKA="#2e3440"; ON="#eceff4"; VURGU="#88c0d0"; PANEL="#242933" ;;
+        Clean*)    ARKA="#f8fafc"; ON="#0f172a"; VURGU="#0284c7"; PANEL="#e2e8f0" ;;
+        *)         ARKA="#101418"; ON="#ffffff"; VURGU="#38bdf8"; PANEL="#1e293b" ;;
+    esac
+
+    if command -v convert >/dev/null 2>&1; then
+        convert -size 720x420 xc:"$ARKA" \
+            -fill "$ON" -draw 'roundrectangle 48,56 420,268 18,18' \
+            -fill "$VURGU" -draw 'rectangle 48,56 420,92' \
+            -fill "$ARKA" -draw 'rectangle 76,124 300,140' \
+            -fill "$ARKA" -draw 'rectangle 76,158 340,174' \
+            -fill "$ARKA" -draw 'rectangle 76,192 260,208' \
+            -fill "$VURGU" -draw 'roundrectangle 300,228 392,250 10,10' \
+            -fill "$PANEL" -draw 'rectangle 0,344 720,420' \
+            -fill "$VURGU" -draw 'rectangle 0,344 86,354' \
+            -fill "$ON" -draw 'roundrectangle 64,362 96,392 8,8' \
+            -fill "$ON" -draw 'roundrectangle 112,362 144,392 8,8' \
+            -fill "$ON" -draw 'roundrectangle 160,362 192,392 8,8' \
+            -fill "$VURGU" -font DejaVu-Sans-Bold -pointsize 28 \
+            -gravity north -annotate +0+296 "$TEMA_ADI" \
+            -type TrueColor "$ONIZLEME" 2>/dev/null
+    fi
+
+    if [ -f "$ONIZLEME" ] && command -v yad >/dev/null 2>&1; then
+        yad --picture --filename="$ONIZLEME" --size=fit \
+            --title="Tema Önizlemesi - $TEMA_ADI" \
+            --width=760 --height=520 --center \
+            --text="<b>$TEMA_ADI</b>\nBu önizleme temasının renk paletini gösterir." \
+            --button="Tamam:0" >/dev/null 2>&1
+    elif command -v yad >/dev/null 2>&1; then
+        yad --info --title="Tema Önizlemesi" --center \
+            --text="<b>$TEMA_ADI</b>\nGörsel önizleme için ImageMagick (convert) kurulu değil." \
+            --timeout=3 --no-buttons >/dev/null 2>&1
+    fi
     exit 0
 
-# --- SEKME 2: TEMA UYGULA ---
+# --- SEKME 2: TEMA & DUVAR KAĞIDI UYGULA ---
 elif [ "$1" == "--apply-theme" ]; then
     GTK_SEC="$2"
     ICON_SEC="$3"
-    PRESET="$4"
-    DARK_CHK="$5"
+    CURSOR_SEC="$4"
+    PRESET="$5"
+    DARK_CHK="$6"
+    WALLPAPER_SEC="$7"
 
-    if [ "$PRESET" == "Titanium Dark (Varsayılan)" ]; then
-        gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark' 2>/dev/null || true
-        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
-        gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark' 2>/dev/null || true
-        gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#000000' 2>/dev/null || true
-    elif [ "$PRESET" == "Obsidian Pure Black" ]; then
-        gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark' 2>/dev/null || true
-        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
-        gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark' 2>/dev/null || true
-        gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#000000' 2>/dev/null || true
-    elif [ "$PRESET" == "Clean Light" ]; then
-        gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita' 2>/dev/null || true
-        gsettings set org.gnome.desktop.interface color-scheme 'prefer-light' 2>/dev/null || true
-        gsettings set org.gnome.desktop.interface icon-theme 'Papirus' 2>/dev/null || true
-        gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#e2e8f0' 2>/dev/null || true
-    else
-        [ -n "$GTK_SEC" ] && gsettings set org.gnome.desktop.interface gtk-theme "$GTK_SEC" 2>/dev/null || true
-        [ -n "$ICON_SEC" ] && gsettings set org.gnome.desktop.interface icon-theme "$ICON_SEC" 2>/dev/null || true
+    case "$PRESET" in
+        "Ayarlarımı Koru (Mevcut tema)") PRESET="Ayarlarımı Koru" ;;
+        "Titanium Dark (Varsayılan, Koyu)") PRESET="Titanium Dark (Varsayılan)" ;;
+        "Obsidian Pure Black (Siyah, Tam Opaque)") PRESET="Obsidian Pure Black" ;;
+        "Midnight Blue (Derin Mavi Gece)") PRESET="Midnight Blue" ;;
+        "Nord Slate (Soğuk Kuzey Gri-Mavi)") PRESET="Nord Slate" ;;
+        "Clean Light (Açık, Beyaz)") PRESET="Clean Light" ;;
+    esac
+
+    if [ "$PRESET" == "Ayarlarımı Koru" ]; then
+        [ -z "$GTK_SEC" ] || gsettings set org.gnome.desktop.interface gtk-theme "$GTK_SEC"
+        [ -z "$ICON_SEC" ] || gsettings set org.gnome.desktop.interface icon-theme "$ICON_SEC"
+        [ -z "$CURSOR_SEC" ] || gsettings set org.gnome.desktop.interface cursor-theme "$CURSOR_SEC"
         if [ "$DARK_CHK" == "TRUE" ]; then
-            gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
+            gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
         else
-            gsettings set org.gnome.desktop.interface color-scheme 'prefer-light' 2>/dev/null || true
+            gsettings set org.gnome.desktop.interface color-scheme 'prefer-light'
         fi
+    elif [ "$PRESET" == "Titanium Dark (Varsayılan)" ]; then
+        gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'
+        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
+        gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#11151b'
+        gsettings set org.gnome.shell.extensions.arcmenu menu-theme 'Dark'
+    elif [ "$PRESET" == "Obsidian Pure Black" ]; then
+        gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'
+        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
+        gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-bg true
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#000000'
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-panel-opacity 1.0
+        gsettings set org.gnome.shell.extensions.arcmenu menu-theme 'Dark'
+    elif [ "$PRESET" == "Midnight Blue" ]; then
+        gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'
+        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
+        gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-bg true
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#0b162c'
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-panel-opacity 0.92
+    elif [ "$PRESET" == "Nord Slate" ]; then
+        gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'
+        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
+        gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-bg true
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#242933'
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-panel-opacity 0.95
+    elif [ "$PRESET" == "Clean Light" ]; then
+        gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita'
+        gsettings set org.gnome.desktop.interface color-scheme 'prefer-light'
+        gsettings set org.gnome.desktop.interface icon-theme 'Papirus'
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#e2e8f0'
+        gsettings set org.gnome.shell.extensions.arcmenu menu-theme 'Light'
     fi
 
-    ayar_sonuc "Görünüm teması uygulandı."
-    exit 0
+    if [ -n "$WALLPAPER_SEC" ] && [ "$WALLPAPER_SEC" != "Mevcut Duvar Kağıdını Koru" ] && [ -f "$WALLPAPER_SEC" ]; then
+        gsettings set org.gnome.desktop.background picture-uri "file://$WALLPAPER_SEC"
+        gsettings set org.gnome.desktop.background picture-uri-dark "file://$WALLPAPER_SEC"
+    fi
 
-# --- SEKME 3: KOMPOZİTÖR & ANİMASYONLAR ---
+    ayar_sonuc "Görünüm teması ve duvar kağıdı uygulandı."
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+    exit $?
+
+# --- SEKME 3: KOMPOZİTÖR & PENCERE DAVRANIŞI ---
 elif [ "$1" == "--apply-compositor" ]; then
     ANIM="$2"
     TILING="$3"
     CENTER="$4"
+    BTN_LAYOUT="$5"
+    DYN_WS="$6"
+    FOCUS_MODE="$7"
+    AUTO_RAISE="$8"
 
-    if [ "$ANIM" == "TRUE" ]; then
-        gsettings set org.gnome.desktop.interface enable-animations true 2>/dev/null || true
-    else
-        gsettings set org.gnome.desktop.interface enable-animations false 2>/dev/null || true
-    fi
-    if [ "$TILING" == "TRUE" ]; then
-        gsettings set org.gnome.mutter edge-tiling true 2>/dev/null || true
-    else
-        gsettings set org.gnome.mutter edge-tiling false 2>/dev/null || true
-    fi
-    if [ "$CENTER" == "TRUE" ]; then
-        gsettings set org.gnome.mutter center-new-windows true 2>/dev/null || true
-    else
-        gsettings set org.gnome.mutter center-new-windows false 2>/dev/null || true
-    fi
+    [ "$ANIM" == "TRUE" ] && gsettings set org.gnome.desktop.interface enable-animations true || gsettings set org.gnome.desktop.interface enable-animations false
+    [ "$TILING" == "TRUE" ] && gsettings set org.gnome.mutter edge-tiling true || gsettings set org.gnome.mutter edge-tiling false
+    [ "$CENTER" == "TRUE" ] && gsettings set org.gnome.mutter center-new-windows true || gsettings set org.gnome.mutter center-new-windows false
+    [ "$DYN_WS" == "TRUE" ] && gsettings set org.gnome.mutter dynamic-workspaces true || gsettings set org.gnome.mutter dynamic-workspaces false
+    [ "$AUTO_RAISE" == "TRUE" ] && gsettings set org.gnome.desktop.wm.preferences auto-raise true || gsettings set org.gnome.desktop.wm.preferences auto-raise false
+
+    case "$BTN_LAYOUT" in
+        "Sağda (Windows Tarzı)") gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close' ;;
+        "Solda (macOS Tarzı)") gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:appmenu' ;;
+        "Yalnızca Kapat Düğmesi") gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:close' ;;
+    esac
+
+    case "$FOCUS_MODE" in
+        "Tıklama ile Odakla (Varsayılan)") gsettings set org.gnome.desktop.wm.preferences focus-mode 'click' ;;
+        "İmleç Üzerindeyken Odakla (Sloppy)") gsettings set org.gnome.desktop.wm.preferences focus-mode 'sloppy' ;;
+        "Katı İmleç Takibi (Mouse)") gsettings set org.gnome.desktop.wm.preferences focus-mode 'mouse' ;;
+    esac
 
     ayar_sonuc "Görsel efektler ve pencere davranışı ayarlandı."
-    exit 0
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+    exit $?
 
-# --- SEKME 4: EKRAN & GÖRÜNTÜ UYGULA ---
+# --- SEKME 4: EKRAN, ÖLÇEKLEME VE GECE IŞIĞI ---
 elif [ "$1" == "--apply-display" ]; then
     EKRAN="$2"
     COZ="$3"
     PARLAKLIK="$4"
-    
+    SCALE_TXT="$5"
+    NL_ON="$6"
+    NL_TEMP="$7"
+
     if [ -n "$COZ" ] && [ -n "$EKRAN" ]; then
         xrandr --output "$EKRAN" --mode "$COZ" 2>/dev/null || AYAR_HATALARI+=("$EKRAN ekranında $COZ çözünürlüğü uygulanamadı")
     fi
@@ -178,151 +341,551 @@ elif [ "$1" == "--apply-display" ]; then
         VAL=$(awk "BEGIN {print $PARLAKLIK/100}")
         xrandr --output "$EKRAN" --brightness "$VAL" 2>/dev/null || AYAR_HATALARI+=("$EKRAN ekran parlaklığı ayarlanamadı")
     fi
-    ayar_sonuc "Görüntü ayarları uygulandı."
-    exit 0
+    if [ -n "$SCALE_TXT" ]; then
+        gsettings set org.gnome.desktop.interface text-scaling-factor "$SCALE_TXT"
+    fi
+    [ "$NL_ON" == "TRUE" ] && gsettings set org.gnome.settings-daemon.plugins.color night-light-enabled true || gsettings set org.gnome.settings-daemon.plugins.color night-light-enabled false
+    if [[ "$NL_TEMP" =~ ^[0-9]+$ ]]; then
+        gsettings set org.gnome.settings-daemon.plugins.color night-light-temperature "$NL_TEMP"
+    fi
 
-# --- SEKME 5: MASAÜSTÜ & DOSYA ---
+    ayar_sonuc "Görüntü ve gece ışığı ayarları uygulandı."
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+    exit $?
+
+# --- SEKME 5: MASAÜSTÜ & DOSYA YÖNETİCİSİ ---
 elif [ "$1" == "--apply-desktop" ]; then
     HOME_ICON="$2"
     TRASH_ICON="$3"
-    ICON_BOYUT="$4"
+    VOL_ICON="$4"
+    NET_ICON="$5"
+    ICON_BOYUT="$6"
+    CORNER="$7"
+    SHOW_HIDDEN="$8"
 
-    if [ "$HOME_ICON" == "TRUE" ]; then
-        gsettings set org.gnome.shell.extensions.ding show-home true 2>/dev/null || true
-    else
-        gsettings set org.gnome.shell.extensions.ding show-home false 2>/dev/null || true
-    fi
-    if [ "$TRASH_ICON" == "TRUE" ]; then
-        gsettings set org.gnome.shell.extensions.ding show-trash true 2>/dev/null || true
-    else
-        gsettings set org.gnome.shell.extensions.ding show-trash false 2>/dev/null || true
-    fi
+    gnome-extensions enable ding@rastersoft.com 2>/dev/null || true
+    [ "$HOME_ICON" == "TRUE" ] && gsettings set org.gnome.shell.extensions.ding show-home true || gsettings set org.gnome.shell.extensions.ding show-home false
+    [ "$TRASH_ICON" == "TRUE" ] && gsettings set org.gnome.shell.extensions.ding show-trash true || gsettings set org.gnome.shell.extensions.ding show-trash false
+    [ "$VOL_ICON" == "TRUE" ] && gsettings set org.gnome.shell.extensions.ding show-volumes true || gsettings set org.gnome.shell.extensions.ding show-volumes false
+    [ "$NET_ICON" == "TRUE" ] && gsettings set org.gnome.shell.extensions.ding show-network-volumes true || gsettings set org.gnome.shell.extensions.ding show-network-volumes false
 
     case "$ICON_BOYUT" in
-        "Küçük (Önerilen)")
-            gsettings set org.gnome.shell.extensions.ding icon-size 'small' 2>/dev/null || true
-            ;;
-        "Standart")
-            gsettings set org.gnome.shell.extensions.ding icon-size 'standard' 2>/dev/null || true
-            ;;
-        "Büyük")
-            gsettings set org.gnome.shell.extensions.ding icon-size 'large' 2>/dev/null || true
-            ;;
+        "Küçük (Önerilen)") gsettings set org.gnome.shell.extensions.ding icon-size 'small' ;;
+        "Standart") gsettings set org.gnome.shell.extensions.ding icon-size 'standard' ;;
+        "Büyük") gsettings set org.gnome.shell.extensions.ding icon-size 'large' ;;
     esac
 
-    ayar_sonuc "Masaüstü simge tercihleri güncellendi."
-    exit 0
+    case "$CORNER" in
+        "Sol Üst") gsettings set org.gnome.shell.extensions.ding start-corner 'top-left' ;;
+        "Sağ Üst") gsettings set org.gnome.shell.extensions.ding start-corner 'top-right' ;;
+        "Sol Alt") gsettings set org.gnome.shell.extensions.ding start-corner 'bottom-left' ;;
+        "Sağ Alt") gsettings set org.gnome.shell.extensions.ding start-corner 'bottom-right' ;;
+    esac
 
-# --- SEKME 6: SÜPER TUŞU KISAYOLU ---
+    if [ "$SHOW_HIDDEN" == "TRUE" ]; then
+        gsettings_quiet set org.gtk.Settings.FileChooser show-hidden true
+        gsettings_quiet set org.gnome.nautilus.preferences show-hidden-files true
+    else
+        gsettings_quiet set org.gtk.Settings.FileChooser show-hidden false
+        gsettings_quiet set org.gnome.nautilus.preferences show-hidden-files false
+    fi
+
+    ayar_sonuc "Masaüstü ve dosya yöneticisi tercihleri güncellendi."
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+    exit $?
+
+# --- SEKME 6: YAZI TİPLERİ ---
+elif [ "$1" == "--apply-fonts" ]; then
+    SYS_FONT="$2"
+    DOC_FONT="$3"
+    MONO_FONT="$4"
+    TITLE_FONT="$5"
+    ANTIALIAS="$6"
+    HINTING="$7"
+
+    [ -n "$SYS_FONT" ] && gsettings set org.gnome.desktop.interface font-name "$SYS_FONT"
+    [ -n "$DOC_FONT" ] && gsettings set org.gnome.desktop.interface document-font-name "$DOC_FONT"
+    [ -n "$MONO_FONT" ] && gsettings set org.gnome.desktop.interface monospace-font-name "$MONO_FONT"
+    [ -n "$TITLE_FONT" ] && gsettings set org.gnome.desktop.wm.preferences titlebar-font "$TITLE_FONT"
+    [ -n "$ANTIALIAS" ] && gsettings set org.gnome.desktop.interface font-antialiasing "$ANTIALIAS"
+    [ -n "$HINTING" ] && gsettings set org.gnome.desktop.interface font-hinting "$HINTING"
+
+    ayar_sonuc "Yazı tipi ayarları uygulandı."
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+    exit $?
+
+# --- SEKME 7: SÜPER TUŞU & FARE / TOUCHPAD ---
 elif [ "$1" == "--apply-superkey" ]; then
     HEDEF="$2"
     if [ "$HEDEF" == "arcmenu" ]; then
-        gsettings set org.gnome.mutter overlay-key '' 2>/dev/null || true
-        gsettings set org.gnome.shell.extensions.arcmenu hotkey-open-menu true 2>/dev/null || true
-        gsettings set org.gnome.shell.extensions.arcmenu menu-hotkey 'Super_L' 2>/dev/null || true
+        gsettings set org.gnome.mutter overlay-key ''
+        gsettings set org.gnome.shell.extensions.arcmenu hotkey-open-menu true
+        gsettings set org.gnome.shell.extensions.arcmenu menu-hotkey 'Super_L'
         ayar_sonuc "Süper (Win) tuşu ArcMenu'ye bağlandı."
     elif [ "$HEDEF" == "gnome" ]; then
-        gsettings set org.gnome.mutter overlay-key 'Super_L' 2>/dev/null || true
-        gsettings set org.gnome.shell.extensions.arcmenu hotkey-open-menu false 2>/dev/null || true
+        gsettings set org.gnome.mutter overlay-key 'Super_L'
+        gsettings set org.gnome.shell.extensions.arcmenu hotkey-open-menu false
         ayar_sonuc "Süper (Win) tuşu GNOME Genel Bakış'a döndürüldü."
     fi
-    exit 0
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+    exit $?
 
-# --- SEKME 7: SİSTEM & BLUETOOTH & HOSTNAME ---
+elif [ "$1" == "--apply-input" ]; then
+    M_SUPER="$2"
+    MOUSE_NAT="$3"
+    TP_TAP="$4"
+    TP_NAT="$5"
+    MOUSE_SPD="$6"
+
+    case "$M_SUPER" in
+        "ArcMenu (Meles)")
+            gsettings set org.gnome.mutter overlay-key ''
+            gsettings set org.gnome.shell.extensions.arcmenu hotkey-open-menu true
+            gsettings set org.gnome.shell.extensions.arcmenu menu-hotkey 'Super_L'
+            ;;
+        "GNOME Genel Bakış")
+            gsettings set org.gnome.mutter overlay-key 'Super_L'
+            gsettings set org.gnome.shell.extensions.arcmenu hotkey-open-menu false
+            ;;
+    esac
+
+    [ "$MOUSE_NAT" == "TRUE" ] && gsettings set org.gnome.desktop.peripherals.mouse natural-scroll true || gsettings set org.gnome.desktop.peripherals.mouse natural-scroll false
+    [ "$TP_TAP" == "TRUE" ] && gsettings set org.gnome.desktop.peripherals.touchpad tap-to-click true || gsettings set org.gnome.desktop.peripherals.touchpad tap-to-click false
+    [ "$TP_NAT" == "TRUE" ] && gsettings set org.gnome.desktop.peripherals.touchpad natural-scroll true || gsettings set org.gnome.desktop.peripherals.touchpad natural-scroll false
+    if [ -n "$MOUSE_SPD" ]; then
+        gsettings set org.gnome.desktop.peripherals.mouse speed "$MOUSE_SPD"
+    fi
+
+    ayar_sonuc "Süper tuşu ve giriş aygıtı ayarları uygulandı."
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+    exit $?
+
+# --- SEKME 8: GÜÇ & PERFORMANS ---
+elif [ "$1" == "--apply-power" ]; then
+    P_PROF="$2"
+    IDLE_SEC="$3"
+    AC_SLEEP="$4"
+    BAT_SLEEP="$5"
+    BAT_PCT="$6"
+    CAFFEINE="$7"
+
+    if command -v powerprofilesctl >/dev/null 2>&1; then
+        case "$P_PROF" in
+            "Yüksek Performans") powerprofilesctl set performance 2>/dev/null || true ;;
+            "Dengeli") powerprofilesctl set balanced 2>/dev/null || true ;;
+            "Güç Tasarrufu") powerprofilesctl set power-saver 2>/dev/null || true ;;
+        esac
+    fi
+
+    case "$IDLE_SEC" in
+        "Hiçbir Zaman") gsettings set org.gnome.desktop.session idle-delay 0 ;;
+        "5 Dakika") gsettings set org.gnome.desktop.session idle-delay 300 ;;
+        "10 Dakika") gsettings set org.gnome.desktop.session idle-delay 600 ;;
+        "15 Dakika") gsettings set org.gnome.desktop.session idle-delay 900 ;;
+        "30 Dakika") gsettings set org.gnome.desktop.session idle-delay 1800 ;;
+    esac
+
+    [ "$AC_SLEEP" == "TRUE" ] && gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'suspend' || gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
+    [ "$BAT_SLEEP" == "TRUE" ] && gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'suspend' || gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'nothing'
+    [ "$BAT_PCT" == "TRUE" ] && gsettings set org.gnome.desktop.interface show-battery-percentage true || gsettings set org.gnome.desktop.interface show-battery-percentage false
+
+    if [ "$CAFFEINE" == "TRUE" ]; then
+        gnome-extensions enable caffeine@patapon.info 2>/dev/null || true
+    else
+        gnome-extensions disable caffeine@patapon.info 2>/dev/null || true
+    fi
+
+    ayar_sonuc "Güç ve performans ayarları uygulandı."
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+    exit $?
+
+# --- SEKME 9: ÇEŞİTLİ & SES & HOSTNAME ---
 elif [ "$1" == "--apply-misc" ]; then
     BT_BOOT="$2"
     YENI_NAME="$3"
-    
+    OVERAMP="$4"
+    EVENT_SND="$5"
+
     if [ -n "$YENI_NAME" ] && [ "$YENI_NAME" != "$CURRENT_HOSTNAME" ]; then
         pkexec hostnamectl set-hostname "$YENI_NAME" 2>/dev/null || AYAR_HATALARI+=("Bilgisayar adı yönetici yetkisiyle değiştirilemedi")
     fi
-    if [ "$BT_BOOT" == "TRUE" ]; then
-        pkexec systemctl enable --now bluetooth 2>/dev/null || AYAR_HATALARI+=("Bluetooth başlatılamadı")
-    else
-        pkexec systemctl disable --now bluetooth 2>/dev/null || AYAR_HATALARI+=("Bluetooth kapatılamadı")
+    BLUETOOTH_ENABLED=FALSE
+    systemctl is-enabled --quiet bluetooth 2>/dev/null && BLUETOOTH_ENABLED=TRUE
+    if [ "$BT_BOOT" != "$BLUETOOTH_ENABLED" ]; then
+        if [ "$BT_BOOT" == "TRUE" ]; then
+            pkexec systemctl enable --now bluetooth 2>/dev/null || AYAR_HATALARI+=("Bluetooth başlatılamadı")
+        else
+            pkexec systemctl disable --now bluetooth 2>/dev/null || AYAR_HATALARI+=("Bluetooth kapatılamadı")
+        fi
     fi
+
+    [ "$OVERAMP" == "TRUE" ] && gsettings_quiet set org.gnome.desktop.sound allow-volume-above-100-percent true || gsettings_quiet set org.gnome.desktop.sound allow-volume-above-100-percent false
+    [ "$EVENT_SND" == "TRUE" ] && gsettings_quiet set org.gnome.desktop.sound event-sounds true || gsettings_quiet set org.gnome.desktop.sound event-sounds false
+
     ayar_sonuc "Sistem ince ayarları uygulandı."
-    exit 0
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+    exit $?
+fi
+
+# GUI Açılışı: PyQt5 mevcutsa kararlı PyQt5 arayüzünü başlat (YAD 0.40 GtkPlug çökmesini önler)
+if [ -z "${1:-}" ] && [ "${MELES_FORCE_YAD:-0}" != "1" ] &&
+    python3 -c "import PyQt5" >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/meles_ince_ayar_ui.py" ]; then
+    export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"
+    export QT_XCB_GL_INTEGRATION="${QT_XCB_GL_INTEGRATION:-none}"
+    export QT_STYLE_OVERRIDE="${QT_STYLE_OVERRIDE:-Fusion}"
+    exec python3 "$SCRIPT_DIR/meles_ince_ayar_ui.py"
 fi
 
 # ------------------------------------------------------------------------------
-# 2. YAD 7 SEKME MOTORU (NOTEBOOK PLUGS)
+# 2. MEVCUT DEĞERLERİ OKUMA YARDIMCILARI
 # ------------------------------------------------------------------------------
 KEY=$RANDOM
 
-HEADER_TEXT="<span font='24' weight='heavy' color='#38bdf8'><b>        M</b></span>\n<span font='13' weight='bold' color='#f1f5f9'><b>             MELES İNCE AYAR VE ÖZELLEŞTİRME</b></span>\n<span font='9' color='#94a3b8'>       Sistem, panel, ekran ve masaüstü ince yapılandırması:</span>\n"
+read_setting() {
+    command gsettings get "$@" 2>/dev/null | tr -d "'"
+}
+
+checkbox_value() {
+    [ "$1" = "true" ] && printf 'TRUE' || printf 'FALSE'
+}
+
+first_option() {
+    local current="$1"
+    local option
+    shift
+    local result="$current"
+    for option in "$@"; do
+        [ "$option" = "$current" ] || result+="!$option"
+    done
+    printf '%s' "$result"
+}
+
+first_option_list() {
+    local current="$1"
+    local options="$2"
+    local option
+    local result="$current"
+    while IFS= read -r option; do
+        [ -n "$option" ] && [ "$option" != "$current" ] && result+="!$option"
+    done < <(printf '%s\n' "$options" | tr '!' '\n')
+    printf '%s' "$result"
+}
+
+# --- Sekme 1 Değerleri ---
+PANEL_POSITION=$(read_setting org.gnome.shell.extensions.dash-to-panel panel-position)
+case "$PANEL_POSITION" in
+    TOP) PANEL_POSITION_LABEL="Üst (Horizontal)" ;;
+    LEFT) PANEL_POSITION_LABEL="Sol (Vertical)" ;;
+    RIGHT) PANEL_POSITION_LABEL="Sağ (Vertical)" ;;
+    *) PANEL_POSITION_LABEL="Alt (Horizontal)" ;;
+esac
+PANEL_OPTIONS=$(first_option "$PANEL_POSITION_LABEL" \
+    "Alt (Horizontal)" "Üst (Horizontal)" "Sol (Vertical)" "Sağ (Vertical)")
+PANEL_STYLE_OPTIONS="Mevcut Stili Koru!Standart Görev Listesi!Modern Docklike İkon Modu!Kompakt İş İstasyonu"
+
+PANEL_SIZE_VAL=$(read_setting org.gnome.shell.extensions.dash-to-panel panel-size)
+[[ "$PANEL_SIZE_VAL" =~ ^[0-9]+$ ]] || PANEL_SIZE_VAL=30
+
+PANEL_OP_RAW=$(read_setting org.gnome.shell.extensions.dash-to-panel trans-panel-opacity)
+PANEL_OP_PCT=$(awk -v v="$PANEL_OP_RAW" 'BEGIN { if (v+0 > 0) printf "%d", v*100; else print 100 }')
+[[ "$PANEL_OP_PCT" =~ ^[0-9]+$ ]] || PANEL_OP_PCT=100
+
+INTELLIHIDE_CHECK=$(checkbox_value "$(read_setting org.gnome.shell.extensions.dash-to-panel intellihide)")
+ARCMENU_CUR=$(read_setting org.gnome.shell.extensions.arcmenu menu-layout)
+[ -n "$ARCMENU_CUR" ] || ARCMENU_CUR="Windows"
+ARCMENU_OPTIONS=$(first_option "$ARCMENU_CUR" "Windows" "Whisker" "Eleven" "Runner" "Simple" "Modern" "Mevcut Düzeni Koru")
+
+CLOCK_FMT=$(read_setting org.gnome.desktop.interface clock-format)
+[ "$CLOCK_FMT" = "12h" ] && CLOCK_FMT_LBL="12 Saat (AM/PM)" || CLOCK_FMT_LBL="24 Saat"
+CLOCK_FMT_OPTIONS=$(first_option "$CLOCK_FMT_LBL" "24 Saat" "12 Saat (AM/PM)")
+CLOCK_SEC_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.interface clock-show-seconds)")
+CLOCK_DATE_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.interface clock-show-date)")
+CLOCK_DAY_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.interface clock-show-weekday)")
+
+# --- Sekme 2 Değerleri ---
+CURRENT_GTK_THEME=$(read_setting org.gnome.desktop.interface gtk-theme)
+[ -n "$CURRENT_GTK_THEME" ] || CURRENT_GTK_THEME="Adwaita-dark"
+CURRENT_ICON_THEME=$(read_setting org.gnome.desktop.interface icon-theme)
+[ -n "$CURRENT_ICON_THEME" ] || CURRENT_ICON_THEME="Papirus-Dark"
+CURRENT_CURSOR_THEME=$(read_setting org.gnome.desktop.interface cursor-theme)
+[ -n "$CURRENT_CURSOR_THEME" ] || CURRENT_CURSOR_THEME="Adwaita"
+GTK_THEMES=$(first_option_list "$CURRENT_GTK_THEME" "$GTK_THEMES")
+ICON_THEMES=$(first_option_list "$CURRENT_ICON_THEME" "$ICON_THEMES")
+CURSOR_THEMES=$(first_option_list "$CURRENT_CURSOR_THEME" "$CURSOR_THEMES")
+CURRENT_DARK=$(read_setting org.gnome.desktop.interface color-scheme)
+DARK_CHECK=$(checkbox_value "$([ "$CURRENT_DARK" = "prefer-dark" ] && echo true || echo false)")
+THEME_PRESETS="Ayarlarımı Koru (Mevcut tema)!Titanium Dark (Varsayılan, Koyu)!Obsidian Pure Black (Siyah, Tam Opaque)!Midnight Blue (Derin Mavi Gece)!Nord Slate (Soğuk Kuzey Gri-Mavi)!Clean Light (Açık, Beyaz)"
+
+# --- Sekme 3 Değerleri ---
+ANIMATION_CHECK=$(checkbox_value "$(read_setting org.gnome.desktop.interface enable-animations)")
+TILING_CHECK=$(checkbox_value "$(read_setting org.gnome.mutter edge-tiling)")
+CENTER_CHECK=$(checkbox_value "$(read_setting org.gnome.mutter center-new-windows)")
+DYN_WS_CHECK=$(checkbox_value "$(read_setting org.gnome.mutter dynamic-workspaces)")
+AUTO_RAISE_CHECK=$(checkbox_value "$(read_setting org.gnome.desktop.wm.preferences auto-raise)")
+
+CUR_BTN_LAYOUT=$(read_setting org.gnome.desktop.wm.preferences button-layout)
+case "$CUR_BTN_LAYOUT" in
+    close*) BTN_LAYOUT_LBL="Solda (macOS Tarzı)" ;;
+    *minimize*) BTN_LAYOUT_LBL="Sağda (Windows Tarzı)" ;;
+    *close) BTN_LAYOUT_LBL="Yalnızca Kapat Düğmesi" ;;
+    *) BTN_LAYOUT_LBL="Sağda (Windows Tarzı)" ;;
+esac
+BTN_LAYOUT_OPTIONS=$(first_option "$BTN_LAYOUT_LBL" "Sağda (Windows Tarzı)" "Solda (macOS Tarzı)" "Yalnızca Kapat Düğmesi")
+
+CUR_FOCUS=$(read_setting org.gnome.desktop.wm.preferences focus-mode)
+case "$CUR_FOCUS" in
+    sloppy) FOCUS_LBL="İmleç Üzerindeyken Odakla (Sloppy)" ;;
+    mouse) FOCUS_LBL="Katı İmleç Takibi (Mouse)" ;;
+    *) FOCUS_LBL="Tıklama ile Odakla (Varsayılan)" ;;
+esac
+FOCUS_OPTIONS=$(first_option "$FOCUS_LBL" "Tıklama ile Odakla (Varsayılan)" "İmleç Üzerindeyken Odakla (Sloppy)" "Katı İmleç Takibi (Mouse)")
+
+# --- Sekme 4 Değerleri ---
+CURRENT_RESOLUTION=$(xrandr --query 2>/dev/null | awk -v output="$PRIMARY_DISPLAY" '
+    $1 == output && $2 == "connected" { in_output=1; next }
+    in_output && /^[^[:space:]]/ { in_output=0 }
+    in_output && /\*/ { print $1; exit }
+')
+[ -n "$CURRENT_RESOLUTION" ] || CURRENT_RESOLUTION="${RESOLUTIONS%%!*}"
+RESOLUTIONS=$(first_option "$CURRENT_RESOLUTION" $(tr '!' ' ' <<< "$RESOLUTIONS"))
+CURRENT_BRIGHTNESS=$(xrandr --verbose 2>/dev/null | awk -v output="$PRIMARY_DISPLAY" '
+    $1 == output && $2 == "connected" { in_output=1 }
+    in_output && /Brightness:/ { printf "%d", $2 * 100; exit }
+')
+[[ "$CURRENT_BRIGHTNESS" =~ ^[0-9]+$ ]] || CURRENT_BRIGHTNESS=100
+
+CUR_SCALE=$(read_setting org.gnome.desktop.interface text-scaling-factor)
+[ -n "$CUR_SCALE" ] || CUR_SCALE="1.0"
+SCALE_OPTIONS=$(first_option "$CUR_SCALE" "0.90" "1.0" "1.10" "1.25" "1.50" "1.75")
+NL_CHECK=$(checkbox_value "$(read_setting org.gnome.settings-daemon.plugins.color night-light-enabled)")
+NL_TEMP=$(read_setting org.gnome.settings-daemon.plugins.color night-light-temperature | awk '{print $NF}' | tr -cd '0-9')
+[[ "$NL_TEMP" =~ ^[0-9]+$ ]] || NL_TEMP=4000
+[ "$NL_TEMP" -ge 1700 ] && [ "$NL_TEMP" -le 6500 ] || NL_TEMP=4000
+
+# --- Sekme 5 Değerleri ---
+HOME_CHECK=$(checkbox_value "$(read_setting org.gnome.shell.extensions.ding show-home)")
+TRASH_CHECK=$(checkbox_value "$(read_setting org.gnome.shell.extensions.ding show-trash)")
+VOL_CHECK=$(checkbox_value "$(read_setting org.gnome.shell.extensions.ding show-volumes)")
+NET_CHECK=$(checkbox_value "$(read_setting org.gnome.shell.extensions.ding show-network-volumes)")
+CURRENT_ICON_SIZE=$(read_setting org.gnome.shell.extensions.ding icon-size)
+case "$CURRENT_ICON_SIZE" in
+    small) ICON_SIZE_LABEL="Küçük (Önerilen)" ;;
+    large) ICON_SIZE_LABEL="Büyük" ;;
+    *) ICON_SIZE_LABEL="Standart" ;;
+esac
+ICON_SIZE_OPTIONS=$(first_option "$ICON_SIZE_LABEL" "Küçük (Önerilen)" "Standart" "Büyük")
+
+CUR_CORNER=$(read_setting org.gnome.shell.extensions.ding start-corner)
+case "$CUR_CORNER" in
+    top-right) CORNER_LBL="Sağ Üst" ;;
+    bottom-left) CORNER_LBL="Sol Alt" ;;
+    bottom-right) CORNER_LBL="Sağ Alt" ;;
+    *) CORNER_LBL="Sol Üst" ;;
+esac
+CORNER_OPTIONS=$(first_option "$CORNER_LBL" "Sol Üst" "Sağ Üst" "Sol Alt" "Sağ Alt")
+HIDDEN_CHECK=$(checkbox_value "$(read_setting org.gnome.nautilus.preferences show-hidden-files)")
+
+# --- Sekme 6 Değerleri (Yazı Tipleri) ---
+CUR_FONT=$(read_setting org.gnome.desktop.interface font-name)
+[ -n "$CUR_FONT" ] || CUR_FONT="Inter 11"
+CUR_DOC_FONT=$(read_setting org.gnome.desktop.interface document-font-name)
+[ -n "$CUR_DOC_FONT" ] || CUR_DOC_FONT="Inter 11"
+CUR_MONO_FONT=$(read_setting org.gnome.desktop.interface monospace-font-name)
+[ -n "$CUR_MONO_FONT" ] || CUR_MONO_FONT="JetBrains Mono 11"
+CUR_TITLE_FONT=$(read_setting org.gnome.desktop.wm.preferences titlebar-font)
+[ -n "$CUR_TITLE_FONT" ] || CUR_TITLE_FONT="Inter Bold 11"
+
+FONT_SYS_LIST=$(first_option "$CUR_FONT" "Inter 10" "Inter 11" "Inter 12" "Cantarell 11" "Noto Sans 11" "DejaVu Sans 10" "Ubuntu 11")
+FONT_DOC_LIST=$(first_option "$CUR_DOC_FONT" "Inter 11" "Cantarell 11" "Noto Serif 11" "DejaVu Sans 10")
+FONT_MONO_LIST=$(first_option "$CUR_MONO_FONT" "JetBrains Mono 10" "JetBrains Mono 11" "JetBrains Mono 12" "Fira Code 11" "DejaVu Sans Mono 10")
+FONT_TITLE_LIST=$(first_option "$CUR_TITLE_FONT" "Inter Bold 11" "Inter Bold 10" "Cantarell Bold 11" "DejaVu Sans Bold 10")
+AA_CUR=$(read_setting org.gnome.desktop.interface font-antialiasing)
+[ -n "$AA_CUR" ] || AA_CUR="grayscale"
+AA_LIST=$(first_option "$AA_CUR" "grayscale" "rgba" "none")
+HINT_CUR=$(read_setting org.gnome.desktop.interface font-hinting)
+[ -n "$HINT_CUR" ] || HINT_CUR="slight"
+HINT_LIST=$(first_option "$HINT_CUR" "slight" "medium" "full" "none")
+
+# --- Sekme 7 Değerleri (Giriş & Süper) ---
+SUPER_KEY_OPTIONS="Mevcut Davranışı Koru!ArcMenu (Meles)!GNOME Genel Bakış"
+MOUSE_NAT_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.peripherals.mouse natural-scroll)")
+TP_TAP_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.peripherals.touchpad tap-to-click)")
+TP_NAT_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.peripherals.touchpad natural-scroll)")
+MOUSE_SPD=$(read_setting org.gnome.desktop.peripherals.mouse speed)
+[ -n "$MOUSE_SPD" ] || MOUSE_SPD="0.0"
+MOUSE_SPD_LIST=$(first_option "$MOUSE_SPD" "-0.5" "-0.25" "0.0" "0.25" "0.5" "0.75")
+
+# --- Sekme 8 Değerleri (Güç & Performans) ---
+PWR_CUR=$(powerprofilesctl get 2>/dev/null || echo "balanced")
+case "$PWR_CUR" in
+    performance) PWR_LBL="Yüksek Performans" ;;
+    power-saver) PWR_LBL="Güç Tasarrufu" ;;
+    *) PWR_LBL="Dengeli" ;;
+esac
+PWR_OPTIONS=$(first_option "$PWR_LBL" "Dengeli" "Yüksek Performans" "Güç Tasarrufu")
+
+IDLE_VAL=$(read_setting org.gnome.desktop.session idle-delay | tr -cd '0-9')
+case "$IDLE_VAL" in
+    0) IDLE_LBL="Hiçbir Zaman" ;;
+    300) IDLE_LBL="5 Dakika" ;;
+    600) IDLE_LBL="10 Dakika" ;;
+    900) IDLE_LBL="15 Dakika" ;;
+    1800) IDLE_LBL="30 Dakika" ;;
+    *) IDLE_LBL="10 Dakika" ;;
+esac
+IDLE_OPTIONS=$(first_option "$IDLE_LBL" "Hiçbir Zaman" "5 Dakika" "10 Dakika" "15 Dakika" "30 Dakika")
+
+AC_SLEEP_CUR=$(read_setting org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type)
+AC_SLEEP_CHK=$(checkbox_value "$([ "$AC_SLEEP_CUR" = "suspend" ] && echo true || echo false)")
+BAT_SLEEP_CUR=$(read_setting org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type)
+BAT_SLEEP_CHK=$(checkbox_value "$([ "$BAT_SLEEP_CUR" = "suspend" ] && echo true || echo false)")
+BAT_PCT_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.interface show-battery-percentage)")
+
+CAFFEINE_CHK=FALSE
+if gnome-extensions list --enabled 2>/dev/null | grep -q 'caffeine@patapon.info'; then
+    CAFFEINE_CHK=TRUE
+fi
+
+# --- Sekme 9 Değerleri ---
+BLUETOOTH_CHECK=FALSE
+systemctl is-enabled --quiet bluetooth 2>/dev/null && BLUETOOTH_CHECK=TRUE
+OVERAMP_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.sound allow-volume-above-100-percent)")
+EVENT_SND_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.sound event-sounds)")
+
+HEADER_TEXT="<span font='15' weight='bold' color='#38bdf8'><b>MELES İNCE AYAR VE ÖZELLEŞTİRME</b></span>\n<span font='9' color='#94a3b8'>Sistem, panel, tema, yazı tipi, güç ve masaüstü yapılandırması</span>\n"
+ICON_ARG=()
+[ -f "$LOGO_FILE" ] && ICON_ARG=(--window-icon="$LOGO_FILE")
 
 # SEKME 1: PANEL & GÖREV ÇUBUĞU
 yad --plug=$KEY --tabnum=1 --form \
     --text="$HEADER_TEXT" \
-    --field="Panel Yerleşimi:CB" "Alt (Horizontal)!Üst (Horizontal)!Sol (Vertical)!Sağ (Vertical)" \
-    --field="Görev Listesi Stili:CB" "Standart Görev Listesi!Modern Docklike İkon Modu" \
+    --field="Panel Yerleşimi:CB" "$PANEL_OPTIONS" \
+    --field="Görev Listesi Stili:CB" "$PANEL_STYLE_OPTIONS" \
+    --field="Panel Yüksekliği (px):NUM" "$PANEL_SIZE_VAL!22..64!2" \
+    --field="Panel Opaklığı (%):NUM" "$PANEL_OP_PCT!30..100!5" \
+    --field="Paneli Akıllıca Otomatik Gizle:CHK" "$INTELLIHIDE_CHECK" \
+    --field="Başlat Menüsü (ArcMenu) Düzeni:CB" "$ARCMENU_OPTIONS" \
+    --field="Saat Biçimi:CB" "$CLOCK_FMT_OPTIONS" \
+    --field="Saatte Saniyeyi Göster:CHK" "$CLOCK_SEC_CHK" \
+    --field="Saatte Tarihi Göster:CHK" "$CLOCK_DATE_CHK" \
+    --field="Saatte Hafta Gününü Göster:CHK" "$CLOCK_DAY_CHK" \
     --field="Panel Yapılandırmasını Yedekle:FBTN" "bash \"$0\" --backup-panel" \
     --field="Varsayılan Panele Geri Dön:FBTN" "bash \"$0\" --reset-panel" \
     &> /tmp/meles_tweak_tab1.tmp &
 
-# SEKME 2: TEMALAR VE GÖRÜNÜM
+# SEKME 2: TEMALAR VE DUVAR KAĞIDI
 yad --plug=$KEY --tabnum=2 --form \
     --text="$HEADER_TEXT" \
     --field="Uygulama Teması (GTK):CB" "$GTK_THEMES" \
     --field="Simge Paketi (Icons):CB" "$ICON_THEMES" \
-    --field="Ön Tanımlı Meles Modu:CB" "Titanium Dark (Varsayılan)!Obsidian Pure Black!Clean Light" \
-    --field="Karanlık Modu (Dark Theme):CHK" "TRUE" \
-    --field="Karanlık Meles Temasını Uygula:FBTN" "bash \"$0\" --apply-theme Adwaita-dark Papirus-Dark \"Titanium Dark (Varsayılan)\" TRUE" \
-    --field="Açık Meles Temasını Uygula:FBTN" "bash \"$0\" --apply-theme Adwaita Papirus \"Clean Light\" FALSE" \
+    --field="İmleç Teması (Cursor):CB" "$CURSOR_THEMES" \
+    --field="Ön Tanımlı Meles Modu:CB" "$THEME_PRESETS" \
+    --field="Karanlık Modu (Dark Theme):CHK" "$DARK_CHECK" \
+    --field="Masaüstü Duvar Kağıdı:CB" "$WALLPAPERS" \
+    --field="Önizleme: Titanium Dark:FBTN" "bash \"$0\" --onizle-tema 'Titanium Dark'" \
+    --field="Önizleme: Midnight Blue:FBTN" "bash \"$0\" --onizle-tema 'Midnight Blue'" \
+    --field="Önizleme: Clean Light:FBTN" "bash \"$0\" --onizle-tema 'Clean Light'" \
+    --field="Hızlı Uygula: Titanium Koyu:FBTN" "bash \"$0\" --apply-theme Adwaita-dark Papirus-Dark Adwaita \"Titanium Dark (Varsayılan)\" TRUE \"\"" \
+    --field="Hızlı Uygula: Obsidian Saf Siyah:FBTN" "bash \"$0\" --apply-theme Adwaita-dark Papirus-Dark Adwaita \"Obsidian Pure Black\" TRUE \"\"" \
+    --field="Hızlı Uygula: Clean Açık:FBTN" "bash \"$0\" --apply-theme Adwaita Papirus Adwaita \"Clean Light\" FALSE \"\"" \
     &> /tmp/meles_tweak_tab2.tmp &
 
-# SEKME 3: KOMPOZİTÖR VE EFEKTLER
+# SEKME 3: KOMPOZİTÖR VE PENCERE DAVRANIŞI
 yad --plug=$KEY --tabnum=3 --form \
     --text="$HEADER_TEXT" \
-    --field="Pencere Açılış/Kapanış Animasyonları:CHK" "TRUE" \
-    --field="Pencereleri Kenara Yaslama (Edge Tiling):CHK" "TRUE" \
-    --field="Yeni Pencereleri Ortala:CHK" "TRUE" \
+    --field="Pencere Açılış/Kapanış Animasyonları:CHK" "$ANIMATION_CHECK" \
+    --field="Pencereleri Kenara Yaslama (Edge Tiling):CHK" "$TILING_CHECK" \
+    --field="Yeni Pencereleri Ortala:CHK" "$CENTER_CHECK" \
+    --field="Pencere Düğme Konumu:CB" "$BTN_LAYOUT_OPTIONS" \
+    --field="Dinamik Çalışma Alanları:CHK" "$DYN_WS_CHECK" \
+    --field="Pencere Odak Modu:CB" "$FOCUS_OPTIONS" \
+    --field="Odaklanan Pencereyi Otomatik Yükselt:CHK" "$AUTO_RAISE_CHECK" \
     &> /tmp/meles_tweak_tab3.tmp &
 
-# SEKME 4: GÖRÜNTÜ VE EKRAN
+# SEKME 4: GÖRÜNTÜ, ÖLÇEKLEME VE GECE IŞIĞI
 yad --plug=$KEY --tabnum=4 --form \
     --text="$HEADER_TEXT" \
     --field="Etkin Ekran Çıkışı:CB" "$PRIMARY_DISPLAY" \
     --field="Çözünürlük:CB" "$RESOLUTIONS" \
-    --field="Yazılımsal Ekran Parlaklığı (%):NUM" "100!10..100!5" \
+    --field="Yazılımsal Ekran Parlaklığı (%):NUM" "$CURRENT_BRIGHTNESS!10..100!5" \
+    --field="Arayüz Yazı Ölçekleme (HiDPI):CB" "$SCALE_OPTIONS" \
+    --field="Gece Işığı (Mavi Işık Filtresi):CHK" "$NL_CHECK" \
+    --field="Gece Işığı Sıcaklığı (Kelvin):NUM" "$NL_TEMP!1700..6500!100" \
     &> /tmp/meles_tweak_tab4.tmp &
 
 # SEKME 5: MASAÜSTÜ VE DOSYA DAVRANIŞLARI
 yad --plug=$KEY --tabnum=5 --form \
     --text="$HEADER_TEXT" \
-    --field="Masaüstünde Ev Klasörünü Göster:CHK" "TRUE" \
-    --field="Masaüstünde Çöp Kutusunu Göster:CHK" "TRUE" \
-    --field="Masaüstü Simge Boyutu:CB" "Küçük (Önerilen)!Standart!Büyük" \
+    --field="Masaüstünde Ev Klasörünü Göster:CHK" "$HOME_CHECK" \
+    --field="Masaüstünde Çöp Kutusunu Göster:CHK" "$TRASH_CHECK" \
+    --field="Masaüstünde Bağlı Diskleri Göster:CHK" "$VOL_CHECK" \
+    --field="Masaüstünde Ağ Paylaşımlarını Göster:CHK" "$NET_CHECK" \
+    --field="Masaüstü Simge Boyutu:CB" "$ICON_SIZE_OPTIONS" \
+    --field="Simge Dizilim Köşesi:CB" "$CORNER_OPTIONS" \
+    --field="Dosya Yöneticisinde Gizli Dosyaları Göster:CHK" "$HIDDEN_CHECK" \
     &> /tmp/meles_tweak_tab5.tmp &
 
-# SEKME 6: SÜPER (META) TUŞU
+# SEKME 6: YAZI TİPLERİ
 yad --plug=$KEY --tabnum=6 --form \
     --text="$HEADER_TEXT" \
-    --field="Süper tuşu davranışı:CB" "ArcMenu (Meles)!GNOME Genel Bakış" \
-    --field="Meles Başlat Menüsüne Bağla (ArcMenu):FBTN" "bash \"$0\" --apply-superkey \"arcmenu\"" \
-    --field="GNOME Genel Bakış Moduna Bağla:FBTN" "bash \"$0\" --apply-superkey \"gnome\"" \
+    --field="Sistem Arayüz Yazı Tipi:CB" "$FONT_SYS_LIST" \
+    --field="Belge Yazı Tipi:CB" "$FONT_DOC_LIST" \
+    --field="Terminal / Kod Yazı Tipi:CB" "$FONT_MONO_LIST" \
+    --field="Pencere Başlığı Yazı Tipi:CB" "$FONT_TITLE_LIST" \
+    --field="Kenar Yumuşatma (Antialiasing):CB" "$AA_LIST" \
+    --field="Yazı Tipi İpucu (Hinting):CB" "$HINT_LIST" \
     &> /tmp/meles_tweak_tab6.tmp &
 
-# SEKME 7: ÇEŞİTLİ SİSTEM AYARLARI (MISCELLANEOUS)
+# SEKME 7: SÜPER TUŞU & FARE / TOUCHPAD
 yad --plug=$KEY --tabnum=7 --form \
     --text="$HEADER_TEXT" \
-    --field="Açılışta Bluetooth Adaptörünü Otomatik Başlat:CHK" "TRUE" \
-    --field="Bilgisayar Adı (Hostname):":TEXT "$CURRENT_HOSTNAME" \
+    --field="Süper (Win) Tuşu Davranışı:CB" "$SUPER_KEY_OPTIONS" \
+    --field="Fare Doğal Kaydırma (Natural Scroll):CHK" "$MOUSE_NAT_CHK" \
+    --field="Touchpad Dokunarak Tıkla (Tap-to-Click):CHK" "$TP_TAP_CHK" \
+    --field="Touchpad Doğal Kaydırma:CHK" "$TP_NAT_CHK" \
+    --field="Fare İmleç Hızı:CB" "$MOUSE_SPD_LIST" \
+    --field="Hızlı Bağla: Meles Başlat Menüsü (ArcMenu):FBTN" "bash \"$0\" --apply-superkey \"arcmenu\"" \
+    --field="Hızlı Bağla: GNOME Genel Bakış:FBTN" "bash \"$0\" --apply-superkey \"gnome\"" \
     &> /tmp/meles_tweak_tab7.tmp &
+
+# SEKME 8: GÜÇ & PERFORMANS
+yad --plug=$KEY --tabnum=8 --form \
+    --text="$HEADER_TEXT" \
+    --field="Sistem Güç Profili:CB" "$PWR_OPTIONS" \
+    --field="Ekran Karartma / Boşta Süresi:CB" "$IDLE_OPTIONS" \
+    --field="Şarjda Otomatik Askıya Al:CHK" "$AC_SLEEP_CHK" \
+    --field="Pilde Otomatik Askıya Al:CHK" "$BAT_SLEEP_CHK" \
+    --field="Üst/Alt Çubukta Pil Yüzdesini Göster:CHK" "$BAT_PCT_CHK" \
+    --field="Uyanık Tut (Caffeine Uzantısı):CHK" "$CAFFEINE_CHK" \
+    &> /tmp/meles_tweak_tab8.tmp &
+
+# SEKME 9: ÇEŞİTLİ SİSTEM AYARLARI
+yad --plug=$KEY --tabnum=9 --form \
+    --text="$HEADER_TEXT" \
+    --field="Açılışta Bluetooth Adaptörünü Otomatik Başlat:CHK" "$BLUETOOTH_CHECK" \
+    --field="Bilgisayar Adı (Hostname):TEXT" "$CURRENT_HOSTNAME" \
+    --field="Ses Düzeyini %100 Üzerine Çıkarmaya İzin Ver:CHK" "$OVERAMP_CHK" \
+    --field="Sistem Olay Seslerini Etkinleştir:CHK" "$EVENT_SND_CHK" \
+    --field="GNOME Uzantı Yöneticisini Aç:FBTN" "gnome-extensions-app 2>/dev/null || yad --info --text='gnome-extensions-app kurulu değil.' --center &" \
+    --field="Sistem Ayarlarını Aç (Control Center):FBTN" "gnome-control-center 2>/dev/null &" \
+    --field="Meles Sistem Turunu Başlat:FBTN" "bash \"$SCRIPT_DIR/meles_tur.sh\" &" \
+    &> /tmp/meles_tweak_tab9.tmp &
 
 # ------------------------------------------------------------------------------
 # 3. ANA PENCERE VE UYGULA DÖNGÜSÜ
 # ------------------------------------------------------------------------------
 yad --notebook --key=$KEY --tab-pos=top \
+    "${ICON_ARG[@]}" \
     --title="Meles OS İnce Ayar ve Özelleştirme Merkezi" \
-    --width=820 --height=560 --center \
-    --tab="Panel" \
-    --tab="Tema" \
+    --width=920 --height=640 --center \
+    --tab="Panel & Saat" \
+    --tab="Tema & Duvar" \
     --tab="Kompozitör" \
-    --tab="Görüntü" \
+    --tab="Görüntü & Gece" \
     --tab="Masaüstü" \
-    --tab="Süper Tuşu" \
+    --tab="Yazı Tipleri" \
+    --tab="Giriş & Süper" \
+    --tab="Güç & Hız" \
     --tab="Çeşitli" \
     --button="Seçimleri Uygula:2" \
     --button="Kapat:0"
@@ -330,51 +893,63 @@ yad --notebook --key=$KEY --tab-pos=top \
 RET_CODE=$?
 
 if [ $RET_CODE -eq 2 ]; then
-    # Panel Uygula
+    wait
+    APPLY_FAILURE=0
+
     if [ -f /tmp/meles_tweak_tab1.tmp ]; then
-        P_POS=$(cat /tmp/meles_tweak_tab1.tmp | awk -F'|' '{print $1}')
-        P_DOCK=$(cat /tmp/meles_tweak_tab1.tmp | awk -F'|' '{print $2}')
-        bash "$0" --apply-panel "$P_POS" "$P_DOCK" &
+        IFS='|' read -r P_POS P_DOCK P_SIZE P_OP P_HIDE P_ARC P_CLK P_SEC P_DATE P_DAY _ _ < /tmp/meles_tweak_tab1.tmp
+        MELES_TWEAK_BATCH=1 bash "$0" --apply-panel "$P_POS" "$P_DOCK" "$P_SIZE" "$P_OP" "$P_HIDE" "$P_ARC" "$P_CLK" "$P_SEC" "$P_DATE" "$P_DAY" || APPLY_FAILURE=1
     fi
-    # Kompozitör Uygula
+
+    if [ -f /tmp/meles_tweak_tab2.tmp ]; then
+        IFS='|' read -r T_GTK T_ICON T_CUR T_PRESET T_DARK T_WALL _ _ _ _ _ _ < /tmp/meles_tweak_tab2.tmp
+        MELES_TWEAK_BATCH=1 bash "$0" --apply-theme "$T_GTK" "$T_ICON" "$T_CUR" "$T_PRESET" "$T_DARK" "$T_WALL" || APPLY_FAILURE=1
+    fi
+
     if [ -f /tmp/meles_tweak_tab3.tmp ]; then
-        K_ANIM=$(cat /tmp/meles_tweak_tab3.tmp | awk -F'|' '{print $1}')
-        K_TILE=$(cat /tmp/meles_tweak_tab3.tmp | awk -F'|' '{print $2}')
-        K_CENT=$(cat /tmp/meles_tweak_tab3.tmp | awk -F'|' '{print $3}')
-        bash "$0" --apply-compositor "$K_ANIM" "$K_TILE" "$K_CENT" &
+        IFS='|' read -r K_ANIM K_TILE K_CENT K_BTN K_DYN K_FOC K_RAISE < /tmp/meles_tweak_tab3.tmp
+        MELES_TWEAK_BATCH=1 bash "$0" --apply-compositor "$K_ANIM" "$K_TILE" "$K_CENT" "$K_BTN" "$K_DYN" "$K_FOC" "$K_RAISE" || APPLY_FAILURE=1
     fi
-    # Görüntü Uygula
+
     if [ -f /tmp/meles_tweak_tab4.tmp ]; then
-        D_DISP=$(cat /tmp/meles_tweak_tab4.tmp | awk -F'|' '{print $1}')
-        D_RES=$(cat /tmp/meles_tweak_tab4.tmp | awk -F'|' '{print $2}')
-        D_BRI=$(cat /tmp/meles_tweak_tab4.tmp | awk -F'|' '{print $3}')
-        bash "$0" --apply-display "$D_DISP" "$D_RES" "$D_BRI" &
+        IFS='|' read -r D_DISP D_RES D_BRI D_SCALE D_NL D_NLT < /tmp/meles_tweak_tab4.tmp
+        MELES_TWEAK_BATCH=1 bash "$0" --apply-display "$D_DISP" "$D_RES" "$D_BRI" "$D_SCALE" "$D_NL" "$D_NLT" || APPLY_FAILURE=1
     fi
-    # Masaüstü Uygula
+
     if [ -f /tmp/meles_tweak_tab5.tmp ]; then
-        M_HOME=$(cat /tmp/meles_tweak_tab5.tmp | awk -F'|' '{print $1}')
-        M_TRASH=$(cat /tmp/meles_tweak_tab5.tmp | awk -F'|' '{print $2}')
-        M_SIZE=$(cat /tmp/meles_tweak_tab5.tmp | awk -F'|' '{print $3}')
-        bash "$0" --apply-desktop "$M_HOME" "$M_TRASH" "$M_SIZE" &
+        IFS='|' read -r M_HOME M_TRASH M_VOL M_NET M_SIZE M_CORN M_HID < /tmp/meles_tweak_tab5.tmp
+        MELES_TWEAK_BATCH=1 bash "$0" --apply-desktop "$M_HOME" "$M_TRASH" "$M_VOL" "$M_NET" "$M_SIZE" "$M_CORN" "$M_HID" || APPLY_FAILURE=1
     fi
-    # Süper tuşu ayarı, notebook'un genel Uygula düğmesine de dahildir.
+
     if [ -f /tmp/meles_tweak_tab6.tmp ]; then
-        M_SUPER=$(cat /tmp/meles_tweak_tab6.tmp | awk -F'|' '{print $1}')
-        case "$M_SUPER" in
-            "ArcMenu (Meles)") bash "$0" --apply-superkey arcmenu &
-                ;;
-            "GNOME Genel Bakış") bash "$0" --apply-superkey gnome &
-                ;;
-        esac
+        IFS='|' read -r F_SYS F_DOC F_MONO F_TTL F_AA F_HINT < /tmp/meles_tweak_tab6.tmp
+        MELES_TWEAK_BATCH=1 bash "$0" --apply-fonts "$F_SYS" "$F_DOC" "$F_MONO" "$F_TTL" "$F_AA" "$F_HINT" || APPLY_FAILURE=1
     fi
-    # Çeşitli Uygula
+
     if [ -f /tmp/meles_tweak_tab7.tmp ]; then
-        MISC_BT=$(cat /tmp/meles_tweak_tab7.tmp | awk -F'|' '{print $1}')
-        MISC_HOST=$(cat /tmp/meles_tweak_tab7.tmp | awk -F'|' '{print $2}')
-        bash "$0" --apply-misc "$MISC_BT" "$MISC_HOST" &
+        IFS='|' read -r I_SUP I_MNAT I_TTAP I_TNAT I_MSPD _ _ < /tmp/meles_tweak_tab7.tmp
+        MELES_TWEAK_BATCH=1 bash "$0" --apply-input "$I_SUP" "$I_MNAT" "$I_TTAP" "$I_TNAT" "$I_MSPD" || APPLY_FAILURE=1
+    fi
+
+    if [ -f /tmp/meles_tweak_tab8.tmp ]; then
+        IFS='|' read -r PW_PROF PW_IDLE PW_AC PW_BAT PW_PCT PW_CAF < /tmp/meles_tweak_tab8.tmp
+        MELES_TWEAK_BATCH=1 bash "$0" --apply-power "$PW_PROF" "$PW_IDLE" "$PW_AC" "$PW_BAT" "$PW_PCT" "$PW_CAF" || APPLY_FAILURE=1
+    fi
+
+    if [ -f /tmp/meles_tweak_tab9.tmp ]; then
+        IFS='|' read -r MISC_BT MISC_HOST MISC_OVER MISC_SND _ _ _ < /tmp/meles_tweak_tab9.tmp
+        MELES_TWEAK_BATCH=1 bash "$0" --apply-misc "$MISC_BT" "$MISC_HOST" "$MISC_OVER" "$MISC_SND" || APPLY_FAILURE=1
+    fi
+
+    if [ "$APPLY_FAILURE" -eq 0 ]; then
+        yad --info --title="Meles İnce Ayar" --text="Tüm seçilen ayarlar başarıyla uygulandı." \
+            --center --timeout=2 --no-buttons
+    else
+        yad --warning --title="Meles İnce Ayar" \
+            --text="Bazı ayarlar uygulanamadı (bazı şemalar sisteminizde kurulu olmayabilir)." \
+            --center --width=620
     fi
 fi
 
-# Geçici dosyaları temizle
 rm -f /tmp/meles_tweak_tab*.tmp 2>/dev/null || true
 exit 0
