@@ -18,11 +18,11 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 
 # Son Güncellemeler
 
-26S01:
+# 26S01:
 
-> Kde Sürümü Eklendi
+> Kde Sürümü Eklendi **!!!UYARI!!! DOSYA BOYUTU FAZLA OLDUĞUNDAN DOLAYI KDE SÜRÜMLERI RELEASES KISMINDA YOKTUR BAŞKA LINKI VARDIR** Link: Daha eklenmedi (:
 
-> baslat.sh'de Artık Görünüm Seçme Var. (Kde ve Gnome)
+> baslat.sh'de Artık Görünüm Seçme Var (Kde ve Gnome)
 
 
 # 🦊 Meles OS — Modern Debian-Based Live Operating System
