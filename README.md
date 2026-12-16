@@ -16,6 +16,15 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 <img width="1366" height="701" alt="Ekran görüntüsü_2026-12-14_18-43-42" src="https://github.com/user-attachments/assets/09123447-ccec-44af-a252-32556d95e201" />
 <img width="1366" height="698" alt="Ekran görüntüsü_2026-12-14_18-44-04" src="https://github.com/user-attachments/assets/38e17810-e450-4ab6-b23f-197bbad5821a" />
 
+# Son Güncellemeler
+
+26S01:
+
+> Kde Sürümü Eklendi
+
+> baslat.sh'de Artık Görünüm Seçme Var. (Kde ve Gnome)
+
+
 # 🦊 Meles OS — Modern Debian-Based Live Operating System
 
 > **Meles OS 26S01 Titanium** — A live ISO operating system project tailored for Türkiye, built on Debian Bookworm with a GNOME desktop environment and optimized to run smoothly even on machines with 2 GB of RAM.
