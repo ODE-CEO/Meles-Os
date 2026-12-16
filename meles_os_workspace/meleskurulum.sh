@@ -1023,8 +1023,13 @@ if ! mkdir -p "$(dirname "$CALAMARES_LOG")"; then
     exit 1
 fi
 
-export GTK_THEME="Adwaita-dark"
-export QT_QPA_PLATFORMTHEME="gtk3"
+if [ -d /usr/share/themes/Adwaita-dark ] || command -v gnome-shell >/dev/null 2>&1; then
+    export GTK_THEME="Adwaita-dark"
+    export QT_QPA_PLATFORMTHEME="gtk3"
+elif [ -d /usr/share/themes/Breeze-Dark ]; then
+    export GTK_THEME="Breeze-Dark"
+    export QT_QPA_PLATFORMTHEME="kde"
+fi
 export QT_STYLE_OVERRIDE="Fusion"
 (
     for _ in $(seq 1 30); do

@@ -20,6 +20,8 @@ else
 fi
 export WORKSPACE_DIR
 
+MELES_MASAUSTU="${MELES_MASAUSTU:-gnome}"
+
 mkdir -p config/hooks/normal
 mkdir -p config/includes.chroot/usr/local/bin
 mkdir -p config/includes.chroot/usr/local/share/meles_gorunum
@@ -67,8 +69,12 @@ convert -size 960x48 xc:'#262626' -stroke '#ffffff' -strokewidth 1 \
     PNG32:config/includes.chroot/usr/share/grub/themes/meles/selected.png
 
 # ==============================================================================
-# SAĞ ALTTAN ANİMASYONLU BİLDİRİM MOTORU (GNOME EXTENSION)
+# SAĞ ALTTAN ANİMASYONLU BİLDİRİM MOTORU (GNOME EXTENSION - GNOME GÖRÜNÜMÜ)
 # ==============================================================================
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+    rm -rf config/includes.chroot/usr/share/gnome-shell/extensions/meles-notifications@melesos \
+           config/includes.chroot/usr/share/gnome-shell/extensions/meles-resource-glass@melesos
+else
 cat << 'NOTIF_META' > config/includes.chroot/usr/share/gnome-shell/extensions/meles-notifications@melesos/metadata.json
 {
   "name": "Meles Notification Position",
@@ -320,9 +326,10 @@ RESOURCE_JS
 
 # The resource overlay is intentionally excluded from the generated system.
 rm -rf config/includes.chroot/usr/share/gnome-shell/extensions/meles-resource-glass@melesos
+fi
 
-# Do not launch the legacy XFCE panel alongside GNOME; it performs package
-# installation during login and duplicates desktop services in the background.
+# Do not launch the legacy XFCE panel alongside the selected desktop; it
+# performs package installation during login and duplicates desktop services.
 cat << 'UI_DISABLED_EOF' > config/includes.chroot/etc/xdg/autostart/meles-ui.desktop
 [Desktop Entry]
 Type=Application
@@ -338,6 +345,45 @@ cp config/includes.chroot/etc/xdg/autostart/meles-ui.desktop \
 # ==============================================================================
 # TITANIUM ARAYÜZ MOTORLARI (PAKET KURULUM KANCASI - ÖNCELİK 08)
 # ==============================================================================
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+cat << 'HOOKEOF' > config/hooks/normal/08-install-ui-deps.hook.chroot
+#!/bin/sh
+echo "[HOOK] Meles KDE Plasma arayuzu ve tema motoru hazirlaniyor..."
+apt-get update -qq || true
+apt-get install -y kde-config-gtk-style yad jq wmctrl xdotool plasma-nm dconf-cli unzip wget fonts-inter fonts-jetbrains-mono || true
+
+# Meles Dark renk semasi (BreezeDark tabanli, Meles mavisi vurgulu)
+mkdir -p /usr/share/color-schemes
+if [ -f /usr/share/color-schemes/BreezeDark.colors ]; then
+    sed -e 's/^Name=.*/Name=Meles Dark/' \
+        -e 's/^ColorScheme=.*/ColorScheme=MelesDark/' \
+        -e 's/61,174,233/56,189,248/g' \
+        -e 's/29,153,243/14,116,144/g' \
+        /usr/share/color-schemes/BreezeDark.colors \
+        > /usr/share/color-schemes/MelesDark.colors
+fi
+
+# Meles SDDM temasi (Breeze temasi tabanli; Meles logosu ve arka plani)
+if [ -d /usr/share/sddm/themes/breeze ] && [ ! -d /usr/share/sddm/themes/meles ]; then
+    cp -a /usr/share/sddm/themes/breeze /usr/share/sddm/themes/meles
+fi
+if [ -d /usr/share/sddm/themes/meles ]; then
+    cat > /usr/share/sddm/themes/meles/theme.conf << 'SDDMTHEME_EOF'
+[General]
+showlogo=shown
+logo=/usr/share/icons/meleslogo.png
+type=image
+color=#050505
+fontSize=10
+background=/usr/share/backgrounds/meles/arkaplan5.png
+needsFullUserModel=false
+SDDMTHEME_EOF
+    sed -i 's/^Name=.*/Name=Meles OS/' /usr/share/sddm/themes/meles/metadata.desktop 2>/dev/null || true
+    ln -sf /usr/share/sddm/themes/meles /usr/share/sddm/themes/Meles 2>/dev/null || true
+fi
+HOOKEOF
+chmod +x config/hooks/normal/08-install-ui-deps.hook.chroot
+else
 cat << 'HOOKEOF' > config/hooks/normal/08-install-ui-deps.hook.chroot
 #!/bin/sh
 echo "[HOOK] Titanium Arayüz Motoru (Dash-to-Panel, ArcMenu & Temalar) Gömülüyor..."
@@ -351,6 +397,7 @@ if [ -d /usr/share/themes/Adwaita/metacity-1 ]; then
 fi
 HOOKEOF
 chmod +x config/hooks/normal/08-install-ui-deps.hook.chroot
+fi
 
 # ==============================================================================
 # RAM OPTİMİZASYONU
@@ -381,8 +428,14 @@ HOOKEOF
 chmod +x config/hooks/normal/09-ram-optimization.hook.chroot
 
 # ==============================================================================
-# MÜHÜR 1: ARCMENU (PANELİN EN SOLUNDAKİ TEK 'M' LOGOSU)
+# GNOME ŞEMA MÜHÜRLERİ (ARCMENU, DASH-TO-PANEL, SİSTEM KÖKÜ) - GNOME GÖRÜNÜMÜ
 # ==============================================================================
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+    rm -f config/includes.chroot/usr/share/glib-2.0/schemas/97-meles-arcmenu.gschema.override \
+          config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-dash-to-panel.gschema.override \
+          config/includes.chroot/usr/share/glib-2.0/schemas/99-meles-os.gschema.override
+else
+# MÜHÜR 1: ARCMENU (PANELİN EN SOLUNDAKİ TEK 'M' LOGOSU)
 cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/97-meles-arcmenu.gschema.override
 [org.gnome.shell.extensions.arcmenu]
 menu-layout='Windows'
@@ -494,10 +547,12 @@ cell-height-scale=1.0
 sleep-inactive-ac-type='nothing'
 sleep-inactive-battery-type='suspend'
 GSCHEMAEOF
+fi
 
 # ==============================================================================
-# TAM DİKDÖRTGEN VE ZİFİRİ SİYAH BAŞLIK ÇUBUĞU MOTORU (SİSTEM GENELİ & SKEL)
+# KLASİK GTK AYARLARI - GNOME GÖRÜNÜMÜ (KDE'de Breeze-Dark/Papirus kullanılır)
 # ==============================================================================
+if [ "$MELES_MASAUSTU" != "kde" ]; then
 cat << 'GTKEOF' > config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini
 [Settings]
 gtk-theme-name=Adwaita-dark
@@ -680,10 +735,178 @@ rm -f \
     config/includes.chroot/etc/gtk-4.0/settings.ini \
     config/includes.chroot/etc/gtk-3.0/gtk.css \
     config/includes.chroot/etc/gtk-4.0/gtk.css
+fi
 
 # ==============================================================================
-# GNOME SHELL VE MASAÜSTÜ ARAYÜZÜ TAM KARELEŞTİRME
+# KDE PLASMA GÖRÜNÜMÜ (MELES TEMASI, SDDM, İLK AÇILIŞ) - KDE GÖRÜNÜMÜ
 # ==============================================================================
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+    mkdir -p config/includes.chroot/etc/skel/.config/gtk-3.0
+    mkdir -p config/includes.chroot/etc/skel/.config/gtk-4.0
+
+    cat << 'KDEGLOBALS_EOF' > config/includes.chroot/etc/skel/.config/kdeglobals
+[General]
+ColorScheme=MelesDark
+Name=Meles
+font=Inter,11,-1,5,50,0,0,0,0,0
+fixed=JetBrains Mono,10,-1,5,50,0,0,0,0,0
+menuFont=Inter,11,-1,5,50,0,0,0,0,0
+toolBarFont=Inter,10,-1,5,50,0,0,0,0,0
+smallestReadableFont=Inter,9,-1,5,50,0,0,0,0,0
+
+[Icons]
+Theme=Papirus-Dark
+
+[KDE]
+widgetStyle=Breeze
+contrastEffect=1
+
+[WM]
+activeBackground=5,5,5
+activeForeground=248,250,252
+inactiveBackground=5,5,5
+inactiveForeground=148,163,184
+activeBlend=56,189,248
+inactiveBlend=30,41,59
+frame=5,5,5
+inactiveFrame=5,5,5
+KDEGLOBALS_EOF
+    cp config/includes.chroot/etc/skel/.config/kdeglobals \
+        config/includes.chroot/etc/xdg/kdeglobals 2>/dev/null || true
+
+    cat << 'PLASMARC_EOF' > config/includes.chroot/etc/skel/.config/plasmarc
+[Theme]
+name=breeze-dark
+PLASMARC_EOF
+
+    cat << 'GTKKDE_EOF' > config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini
+[Settings]
+gtk-theme-name=Breeze-Dark
+gtk-application-prefer-dark-theme=1
+gtk-icon-theme-name=Papirus-Dark
+gtk-font-name=Inter 11
+GTKKDE_EOF
+    cp config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini \
+       config/includes.chroot/etc/skel/.config/gtk-4.0/settings.ini
+
+    mkdir -p config/includes.chroot/usr/local/bin
+    cat << 'KDEILK_EOF' > config/includes.chroot/usr/local/bin/meles-kde-ilk-ayar.sh
+#!/bin/bash
+# İlk KDE oturumunda Meles renk şemasını, Plasma temasını ve duvar kağıdını uygular.
+FLAG="$HOME/.config/meles-kde-ilk-ayar.done"
+[ -e "$FLAG" ] && exit 0
+mkdir -p "$HOME/.config"
+
+if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+    plasma-apply-colorscheme MelesDark >/dev/null 2>&1 || true
+fi
+if command -v plasma-apply-desktoptheme >/dev/null 2>&1; then
+    plasma-apply-desktoptheme breeze-dark >/dev/null 2>&1 || true
+fi
+if command -v plasma-apply-wallpaperimage >/dev/null 2>&1 && [ -f /usr/share/backgrounds/meles/arkaplan5.png ]; then
+    for _deneme in 1 2 3 4 5; do
+        plasma-apply-wallpaperimage /usr/share/backgrounds/meles/arkaplan5.png >/dev/null 2>&1 && break
+        sleep 1
+    done
+fi
+if command -v kwriteconfig5 >/dev/null 2>&1; then
+    kwriteconfig5 --file kdeglobals --group Icons --key Theme Papirus-Dark >/dev/null 2>&1 || true
+    kwriteconfig5 --file kdeglobals --group General --key ColorScheme MelesDark >/dev/null 2>&1 || true
+    kwriteconfig5 --file plasmarc --group Theme --key name breeze-dark >/dev/null 2>&1 || true
+fi
+touch "$FLAG"
+exit 0
+KDEILK_EOF
+    chmod 0755 config/includes.chroot/usr/local/bin/meles-kde-ilk-ayar.sh
+
+    # KDE uyumluluk katmanı: Meles araçlarındaki GNOME uygulama çağrılarını
+    # KDE'nin yerleşik karşılıklarına yönlendirir (yalnızca KDE derlemesinde).
+    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-terminal
+#!/bin/bash
+args=()
+for arg in "$@"; do
+    case "$arg" in
+        --) args+=("-e") ;;
+        --working-directory=*) args+=("--workdir" "${arg#*=}") ;;
+        --working-directory) args+=("--workdir") ;;
+        *) args+=("$arg") ;;
+    esac
+done
+if [ ${#args[@]} -eq 2 ] && [ "${args[0]}" = "--workdir" ]; then
+    exec konsole --workdir "${args[1]}"
+fi
+exec konsole "${args[@]}"
+KDEWRAP_EOF
+    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-system-monitor
+#!/bin/bash
+exec plasma-systemmonitor "$@"
+KDEWRAP_EOF
+    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-software
+#!/bin/bash
+case "${1:-}" in
+    --search=*) exec plasma-discover --search "${1#*=}" ;;
+    *) exec plasma-discover "$@" ;;
+esac
+KDEWRAP_EOF
+    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-screenshot
+#!/bin/bash
+exec spectacle -r "$@"
+KDEWRAP_EOF
+    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/gedit
+#!/bin/bash
+exec kate "$@"
+KDEWRAP_EOF
+    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/eog
+#!/bin/bash
+exec gwenview "$@"
+KDEWRAP_EOF
+    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/nautilus
+#!/bin/bash
+exec dolphin "$@"
+KDEWRAP_EOF
+    chmod 0755 \
+        config/includes.chroot/usr/local/bin/gnome-terminal \
+        config/includes.chroot/usr/local/bin/gnome-system-monitor \
+        config/includes.chroot/usr/local/bin/gnome-software \
+        config/includes.chroot/usr/local/bin/gnome-screenshot \
+        config/includes.chroot/usr/local/bin/gedit \
+        config/includes.chroot/usr/local/bin/eog \
+        config/includes.chroot/usr/local/bin/nautilus
+
+    cat << 'KDEAUTO_EOF' > config/includes.chroot/etc/xdg/autostart/meles-kde-ilk-ayar.desktop
+[Desktop Entry]
+Type=Application
+Name=Meles KDE Görünüm Ayarı
+Comment=İlk açılışta Meles duvar kağıdı ve renk şemasını uygular
+Exec=/usr/local/bin/meles-kde-ilk-ayar.sh
+Hidden=false
+NoDisplay=true
+OnlyShowIn=KDE;
+X-GNOME-Autostart-enabled=true
+KDEAUTO_EOF
+else
+    # Önceki bir KDE derlemesinden kalan dosyalar GNOME derlemesine sızmasın.
+    rm -f \
+        config/includes.chroot/etc/skel/.config/kdeglobals \
+        config/includes.chroot/etc/xdg/kdeglobals \
+        config/includes.chroot/etc/skel/.config/plasmarc \
+        config/includes.chroot/usr/local/bin/meles-kde-ilk-ayar.sh \
+        config/includes.chroot/etc/xdg/autostart/meles-kde-ilk-ayar.desktop \
+        config/includes.chroot/usr/local/bin/gnome-terminal \
+        config/includes.chroot/usr/local/bin/gnome-system-monitor \
+        config/includes.chroot/usr/local/bin/gnome-software \
+        config/includes.chroot/usr/local/bin/gnome-screenshot \
+        config/includes.chroot/usr/local/bin/gedit \
+        config/includes.chroot/usr/local/bin/eog \
+        config/includes.chroot/usr/local/bin/nautilus
+fi
+
+# ==============================================================================
+# GNOME SHELL VE MASAÜSTÜ ARAYÜZÜ TAM KARELEŞTİRME - GNOME GÖRÜNÜMÜ
+# ==============================================================================
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+    rm -f config/includes.chroot/usr/share/gnome-shell/theme/gnome-shell.css
+else
 cat << 'SHELLCSSEOF' >> config/includes.chroot/usr/share/gnome-shell/theme/gnome-shell.css
 * {
     border-radius: 0px !important;
@@ -715,6 +938,7 @@ cat << 'SHELLCSSEOF' >> config/includes.chroot/usr/share/gnome-shell/theme/gnome
     border: 1px solid #38bdf8 !important;
 }
 SHELLCSSEOF
+fi
 
 if [ -f config/includes.chroot/etc/environment ]; then
     sed -i '/^GTK_THEME=/d' config/includes.chroot/etc/environment
@@ -724,8 +948,12 @@ if [ -f config/includes.chroot/etc/environment ]; then
 fi
 
 # ==============================================================================
-# TERMİNAL ZİFİRİ SİYAH DCONF SİSTEM PROFİLİ
+# TERMİNAL ZİFİRİ SİYAH DCONF SİSTEM PROFİLİ - GNOME GÖRÜNÜMÜ
 # ==============================================================================
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+    rm -f config/includes.chroot/etc/dconf/profile/user \
+          config/includes.chroot/etc/dconf/db/local.d/01-terminal
+else
 cat << 'DCONFEOF' > config/includes.chroot/etc/dconf/profile/user
 user-db:user
 system-db:local
@@ -747,6 +975,7 @@ font='JetBrains Mono 11'
 cell-width-scale=1.0
 cell-height-scale=1.0
 DCONFEOF
+fi
 
 # ==============================================================================
 # CANLI OTURUMDA SIYAH TERMİNAL, PANEL MÜHRÜ VE BİLDİRİM KİLİDİ
@@ -755,8 +984,11 @@ rm -f config/includes.chroot/usr/local/bin/meles-init-theme.sh
 rm -f config/includes.chroot/etc/xdg/autostart/meles-theme-lock.desktop
 
 # ==============================================================================
-# TÜM PAKETLERDEN SONRA ÇALIŞAN FİNAL DERLEME KANCASI (99)
+# TÜM PAKETLERDEN SONRA ÇALIŞAN FİNAL DERLEME KANCASI (99) - GNOME GÖRÜNÜMÜ
 # ==============================================================================
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+    rm -f config/hooks/normal/99-finalize-meles-schemas.hook.chroot
+else
 cat << 'HOOKEOF' > config/hooks/normal/99-finalize-meles-schemas.hook.chroot
 #!/bin/sh
 echo "[HOOK-99] Eklentiler kuruldu, GSettings ve DConf veritabanları son kez mühürleniyor..."
@@ -764,6 +996,7 @@ glib-compile-schemas /usr/share/glib-2.0/schemas/ || true
 dconf update || true
 HOOKEOF
 chmod +x config/hooks/normal/99-finalize-meles-schemas.hook.chroot
+fi
 
 # ==============================================================================
 # DEBIAN DUVAR KAĞITLARINI SİLME VE XML KAYDEDİCİSİ
@@ -778,6 +1011,9 @@ rm -f /usr/share/gnome-background-properties/adwaita*.xml 2>/dev/null || true
 HOOKEOF
 chmod +x config/hooks/normal/12-remove-debian-wallpapers.hook.chroot
 
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+    rm -f config/includes.chroot/usr/share/gnome-background-properties/meles-wallpapers.xml
+else
 cat << 'XMLEOF' > config/includes.chroot/usr/share/gnome-background-properties/meles-wallpapers.xml
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
@@ -809,6 +1045,7 @@ cat << 'XMLEOF' > config/includes.chroot/usr/share/gnome-background-properties/m
   </wallpaper>
 </wallpapers>
 XMLEOF
+fi
 
 # ==============================================================================
 # ÖZEL YAMA 1: DEBIAN İSİMLERİNİ SİLME & HOSTNAME demo YAPMA (meles@demo)
@@ -985,7 +1222,11 @@ cat << 'HOOKEOF' > config/hooks/normal/11-meles-terminal-mods.hook.chroot
 echo "[HOOK] Meles Terminal ve Easter Egg modülleri yükleniyor..."
 
 apt-get update || true
-apt-get install -y neofetch eog || true
+if [ -d /usr/share/plasma ]; then
+    apt-get install -y neofetch gwenview || true
+else
+    apt-get install -y neofetch eog || true
+fi
 
 mkdir -p /usr/share/meles-eggs
 

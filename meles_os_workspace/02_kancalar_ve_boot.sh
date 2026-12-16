@@ -8,8 +8,33 @@ mkdir -p config/hooks/normal
 # Optional gaming packages are installed only when selected in Meles Kurulum.
 rm -f config/hooks/normal/00-multiarch-wine-gaming.hook.chroot
 
-# Kanca 2: Wayland'i Kapatıp X11 Zorlama
-cat << 'HOOKEOF' > config/hooks/normal/01-disable-wayland.hook.chroot
+MELES_MASAUSTU="${MELES_MASAUSTU:-gnome}"
+
+# Kanca 2: Wayland'i Kapatıp X11 Zorlama (GNOME/GDM3)
+# Kanca 2b: Otomatik oturum açma (GNOME/GDM3 veya KDE/SDDM)
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+    rm -f config/hooks/normal/01-disable-wayland.hook.chroot
+    cat << 'HOOKEOF' > config/hooks/normal/01-enable-autologin.hook.chroot
+#!/bin/sh
+# KDE Plasma için SDDM: X11 oturumu ve otomatik giriş (meles / Plasma X11)
+mkdir -p /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/10-meles.conf << 'SDDM_EOF'
+[Autologin]
+User=meles
+Session=plasma.desktop
+Relogin=false
+
+[General]
+DisplayServer=x11
+Numlock=on
+
+[Theme]
+Current=meles
+SDDM_EOF
+HOOKEOF
+    chmod +x config/hooks/normal/01-enable-autologin.hook.chroot
+else
+    cat << 'HOOKEOF' > config/hooks/normal/01-disable-wayland.hook.chroot
 #!/bin/sh
 for CONF in /etc/gdm3/daemon.conf /etc/gdm3/custom.conf; do
     [ -f "$CONF" ] || continue
@@ -21,10 +46,9 @@ for CONF in /etc/gdm3/daemon.conf /etc/gdm3/custom.conf; do
     fi
 done
 HOOKEOF
-chmod +x config/hooks/normal/01-disable-wayland.hook.chroot
+    chmod +x config/hooks/normal/01-disable-wayland.hook.chroot
 
-# Otomatik oturum açma: kurulu Meles hesabı ilk oturumda şifre istemeden açılır.
-cat << 'HOOKEOF' > config/hooks/normal/01-enable-autologin.hook.chroot
+    cat << 'HOOKEOF' > config/hooks/normal/01-enable-autologin.hook.chroot
 #!/bin/sh
 CONF=/etc/gdm3/custom.conf
 mkdir -p /etc/gdm3
@@ -40,7 +64,8 @@ AutomaticLogin=meles
 GDM_EOF
 fi
 HOOKEOF
-chmod +x config/hooks/normal/01-enable-autologin.hook.chroot
+    chmod +x config/hooks/normal/01-enable-autologin.hook.chroot
+fi
 
 # Kanca 3: PipeWire Otomatik Başlatma
 cat << 'HOOKEOF' > config/hooks/normal/02-enable-pipewire.hook.chroot
@@ -202,7 +227,11 @@ case "$ACTION" in
        systemctl poweroff
        ;;
    desktop|cancel|"")
-       systemctl start gdm3.service
+       if systemctl list-unit-files --type=service 2>/dev/null | awk '{print $1}' | grep -qx 'sddm.service'; then
+           systemctl start sddm.service
+       else
+           systemctl start gdm3.service
+       fi
        ;;
 esac
 SESSION_EOF
@@ -212,12 +241,23 @@ cat << 'SH_EOF' > config/includes.chroot/usr/local/bin/meles-kiosk.sh
 #!/bin/bash
 export DISPLAY=:0
 export QT_QPA_PLATFORM=xcb
-export GTK_THEME="Adwaita-dark"
+if [ -d /usr/share/themes/Adwaita-dark ]; then
+    export GTK_THEME="Adwaita-dark"
+elif [ -d /usr/share/themes/Breeze-Dark ]; then
+    export GTK_THEME="Breeze-Dark"
+fi
 export QT_STYLE_OVERRIDE="Fusion"
 xsetroot -solid "#080808" -cursor_name left_ptr
 
-dbus-run-session mutter --sm-disable &
-MUTTER_PID=$!
+if command -v mutter >/dev/null 2>&1; then
+    dbus-run-session mutter --sm-disable &
+    COMPOSITOR_PID=$!
+elif command -v kwin_x11 >/dev/null 2>&1; then
+    dbus-run-session kwin_x11 --replace &
+    COMPOSITOR_PID=$!
+else
+    COMPOSITOR_PID=""
+fi
 python3 /usr/local/bin/meles_install_controls.py &
 CONTROLS_PID=$!
 sleep 2
@@ -229,7 +269,10 @@ else
     exit 1
 fi
 
-kill "$CONTROLS_PID" "$MUTTER_PID" 2>/dev/null || true
+kill "$CONTROLS_PID" 2>/dev/null || true
+if [ -n "$COMPOSITOR_PID" ]; then
+    kill "$COMPOSITOR_PID" 2>/dev/null || true
+fi
 
 echo "Kurulum arayüzü kapandı."
 exit 0
@@ -282,8 +325,12 @@ HOOKEOF
 chmod +x config/hooks/normal/08-enable-kiosk.hook.chroot
 
 # ==============================================================================
-# GNOME Animasyonları, Koyu Tema ve Şeffaflık (Blur) Kilidi
+# GNOME Animasyonları, Koyu Tema ve Şeffaflık (Blur) Kilidi (GNOME görünümü)
 # ==============================================================================
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+    rm -f config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-animations.gschema.override \
+          config/hooks/normal/06-compile-animations.hook.chroot
+else
 mkdir -p config/includes.chroot/usr/share/glib-2.0/schemas
 cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-animations.gschema.override
 [org.gnome.desktop.interface]
@@ -320,6 +367,7 @@ cat << 'HOOKEOF' > config/hooks/normal/06-compile-animations.hook.chroot
 glib-compile-schemas /usr/share/glib-2.0/schemas/
 HOOKEOF
 chmod +x config/hooks/normal/06-compile-animations.hook.chroot
+fi
 
 echo ">>> [7/11] Özel uygulamalar ve Boot animasyonu enjekte ediliyor..."
 mkdir -p config/includes.chroot/usr/share/plymouth/themes/meles

@@ -4,6 +4,7 @@
 # ==============================================================================
 
 set -e
+MELES_MASAUSTU="${MELES_MASAUSTU:-gnome}"
 echo "========================================================================"
 echo ">>> [MODÜL 4] MELES ÖZEL UYGULAMALARI VE MODERN ARAÇLAR EKLENİYOR..."
 echo "========================================================================"
@@ -145,11 +146,25 @@ Categories=System;
 StartupNotify=true
 DESKTOPEOF
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Heroic.desktop
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+    HEROIC_EXEC="plasma-discover --search heroic"
+    MAGAZA_EXEC="plasma-discover"
+    TASKING_EXEC="plasma-systemmonitor"
+    SCREENSHOT_EXEC="spectacle -r"
+    TERMINAL_EXEC="konsole --hold -e bash -c \"echo 'Masaüstü öldürülüyor... Geri dönmek için siyah ekrana masaustu-ac yazın.'; sleep 3; sudo systemctl isolate multi-user.target\""
+else
+    HEROIC_EXEC="gnome-software --search=Heroic"
+    MAGAZA_EXEC="gnome-software"
+    TASKING_EXEC="gnome-system-monitor"
+    SCREENSHOT_EXEC="gnome-screenshot --interactive"
+    TERMINAL_EXEC="gnome-terminal -- bash -c \"echo 'Masaüstü öldürülüyor... Geri dönmek için siyah ekrana masaustu-ac yazın.'; sleep 3; sudo systemctl isolate multi-user.target\""
+fi
+
+cat << DESKTOPEOF > config/includes.chroot/usr/share/applications/Meles_Heroic.desktop
 [Desktop Entry]
 Name=Heroic Games Launcher
 Comment=Heroic'i grafik uygulama mağazasında bulup kurun
-Exec=gnome-software --search=Heroic
+Exec=$HEROIC_EXEC
 Icon=applications-games
 Type=Application
 Terminal=false
@@ -157,11 +172,11 @@ Categories=Game;
 StartupNotify=true
 DESKTOPEOF
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Uygulama_Magazasi.desktop
+cat << DESKTOPEOF > config/includes.chroot/usr/share/applications/Meles_Uygulama_Magazasi.desktop
 [Desktop Entry]
 Name=Uygulama Mağazası
 Comment=Uygulamaları grafik arayüzle bulun ve kurun
-Exec=gnome-software
+Exec=$MAGAZA_EXEC
 Icon=system-software-install
 Type=Application
 Terminal=false
@@ -169,7 +184,24 @@ Categories=System;
 StartupNotify=true
 DESKTOPEOF
 
-# --- TELEFON BAĞLANTISI: HAZIR KDE CONNECT PAKETİ ---
+# --- TELEFON BAĞLANTISI: SEÇİLEN MASAÜSTÜNÜN HAZIR PAKETİ (GSConnect / KDE Connect) ---
+if [ "$MELES_MASAUSTU" = "kde" ]; then
+cat << 'DESKTOPEOF' > config/includes.chroot/usr/local/bin/meles-telefon
+#!/bin/bash
+# Meles OS telefon bağlantısı başlatıcısı (KDE Connect).
+if command -v kdeconnect-app >/dev/null 2>&1; then
+    exec kdeconnect-app
+elif command -v kdeconnect-cli >/dev/null 2>&1; then
+    exec kdeconnect-cli -l
+fi
+if command -v yad >/dev/null 2>&1; then
+    yad --error --title="Telefon Bağlantısı" --center \
+        --text="Telefon bağlantı uygulaması bulunamadı.\n\nKDE Connect (kdeconnect) paketinin kurulu olduğunu doğrulayın."
+fi
+exit 1
+DESKTOPEOF
+    TELEFON_COMMENT="Telefonunuzu bilgisayara bağlayın (KDE Connect)"
+else
 cat << 'DESKTOPEOF' > config/includes.chroot/usr/local/bin/meles-telefon
 #!/bin/bash
 # Meles OS telefon bağlantısı başlatıcısı.
@@ -185,12 +217,14 @@ if command -v yad >/dev/null 2>&1; then
 fi
 exit 1
 DESKTOPEOF
+    TELEFON_COMMENT="Telefonunuzu bilgisayara bağlayın (GSConnect)"
+fi
 chmod 0755 config/includes.chroot/usr/local/bin/meles-telefon
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Telefon_Baglantisi.desktop
+cat << DESKTOPEOF > config/includes.chroot/usr/share/applications/Meles_Telefon_Baglantisi.desktop
 [Desktop Entry]
 Name=Telefon Bağlantısı
-Comment=Telefonunuzu bilgisayara bağlayın (GSConnect)
+Comment=$TELEFON_COMMENT
 Exec=/usr/local/bin/meles-telefon
 Icon=phone
 Type=Application
@@ -231,11 +265,11 @@ Categories=System;Utility;
 StartupNotify=true
 DESKTOPEOF
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Tasking.desktop
+cat << DESKTOPEOF > config/includes.chroot/usr/share/applications/Meles_Tasking.desktop
 [Desktop Entry]
 Name=Meles Görev Yöneticisi
 Comment=Sistem Kaynaklarını İzle
-Exec=gnome-system-monitor
+Exec=$TASKING_EXEC
 Icon=utilities-system-monitor
 Type=Application
 Terminal=false
@@ -243,11 +277,11 @@ Categories=System;
 StartupNotify=true
 DESKTOPEOF
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Ekran_Alintisi.desktop
+cat << DESKTOPEOF > config/includes.chroot/usr/share/applications/Meles_Ekran_Alintisi.desktop
 [Desktop Entry]
 Name=Hızlı Ekran Alıntısı
 Comment=Ekranın bir bölümünü veya tamamını kaydet
-Exec=gnome-screenshot --interactive
+Exec=$SCREENSHOT_EXEC
 Icon=camera-photo
 Type=Application
 Terminal=false
@@ -255,11 +289,11 @@ Categories=Utility;Graphics;
 StartupNotify=true
 DESKTOPEOF
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Terminal_Modu.desktop
+cat << DESKTOPEOF > config/includes.chroot/usr/share/applications/Meles_Terminal_Modu.desktop
 [Desktop Entry]
 Name=Saf Terminal (Arayüzü Kapat)
 Comment=RAM'i boşaltmak için tüm masaüstünü kapatır
-Exec=gnome-terminal -- bash -c "echo 'Masaüstü öldürülüyor... Geri dönmek için siyah ekrana masaustu-ac yazın.'; sleep 3; sudo systemctl isolate multi-user.target"
+Exec=$TERMINAL_EXEC
 Icon=utilities-terminal
 Type=Application
 Terminal=false

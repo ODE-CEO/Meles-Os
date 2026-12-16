@@ -16,6 +16,34 @@ hata_yakala() {
 trap hata_yakala ERR
 exec > >(tee -a "$LOG_DOSYASI") 2>&1
 
+# ==============================================================================
+# MASAÜSTÜ GÖRÜNÜMÜ SEÇİMİ (GNOME / KDE)
+# ==============================================================================
+MELES_MASAUSTU="${MELES_MASAUSTU:-}"
+if [ -t 0 ]; then
+    while true; do
+        echo ""
+        echo "========================================================================"
+        echo " Meles OS hangi masaüstü görünümüyle derlensin?"
+        echo "   1) gnome  - GNOME (mevcut Titanium görünümü)"
+        echo "   2) kde    - KDE Plasma görünümü"
+        echo "========================================================================"
+        read -r -p "Seçiminiz [gnome/kde] (varsayılan: gnome): " masaustu_secim || masaustu_secim="gnome"
+        masaustu_secim="${masaustu_secim:-gnome}"
+        case "${masaustu_secim,,}" in
+            1|g|gnome) MELES_MASAUSTU="gnome"; break ;;
+            2|k|kde|plasma) MELES_MASAUSTU="kde"; break ;;
+            *) echo "Geçersiz seçim: '$masaustu_secim'. Lütfen gnome veya kde yazın." ;;
+        esac
+    done
+fi
+case "${MELES_MASAUSTU,,}" in
+    kde|plasma|2) MELES_MASAUSTU="kde" ;;
+    *) MELES_MASAUSTU="gnome" ;;
+esac
+export MELES_MASAUSTU
+echo ">>> Masaüstü görünümü seçildi: $MELES_MASAUSTU"
+
 echo ">>> [1/11] Sistem paketleri ve araçlar doğrulanıyor..."
 apt update -qq
 apt install -y live-build debootstrap curl wget coreutils imagemagick unzip zip fonts-dejavu-core syslinux-common -qq
