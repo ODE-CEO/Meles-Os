@@ -16,11 +16,11 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 <img width="1366" height="698" alt="Ekran görüntüsü_2026-12-14_18-44-04" src="https://github.com/user-attachments/assets/38e17810-e450-4ab6-b23f-197bbad5821a" />
 # Latest Updates
 
-26S01:
+26S02:
 
 > KDE version added. **!!!WARNING!!! DUE TO THE LARGE FILE SIZE, THE KDE VERSIONS ARE NOT IN THE 'RELEASES' SECTION; A SEPARATE LINK IS PROVIDED.** Link: https://archive.org/details/26-s-01-kde
 
-> **XFCE (Modern Meles Appearance) added!** `baslat.sh` now lets you select between **GNOME**, **KDE Plasma**, and **XFCE** during the ISO build (`1) gnome`, `2) kde`, `3) xfce`), with dedicated LightDM, Arc-Dark, Papirus-Dark, and Whisker Menu configurations.
+> **XFCE (Modern Meles Appearance) added!** `baslat.sh` now lets you select between **GNOME**, **KDE Plasma**, and **XFCE** during the ISO build (`1) gnome`, `2) kde`, `3) xfce`), with dedicated LightDM, Arc-Dark, Papirus-Dark, and Whisker Menu configurations. However, it is still publishing the archive for the old version, even though version 26S02 is set to be released within the next 2–3 days.
 
 > **Unified `Meles OS Kurulum` (`meles-kurulum`) installer:** The legacy Calamares script (`meleskurulum.sh`, moved to `hurdaya çıkarıldı/`) and `melestestkurulum` have been replaced by a single PyQt5 + Bash installer (`meles_kurulum.sh`, `meles_kurulum_ui.py`, `meles_kurulum_backend.sh`). It runs both directly from the boot menu (`2 - Meles OS Kurulum` in X11 kiosk mode with a top utility bar) and from the live desktop.
 
@@ -32,11 +32,11 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 
 # Son Güncellemeler
 
-26S01:
+26S02:
 
 > Kde Sürümü Eklendi **!!!UYARI!!! DOSYA BOYUTU FAZLA OLDUĞUNDAN DOLAYI KDE SÜRÜMLERI RELEASES KISMINDA YOKTUR BAŞKA LINKI VARDIR** Link: https://archive.org/details/26-s-01-kde
 
-> **XFCE (Modern Meles Görünümü) Eklendi!** `baslat.sh` içinde artık **GNOME**, **KDE Plasma** ve **XFCE** masaüstü görünümleri seçilebiliyor (`1) gnome`, `2) kde`, `3) xfce`); LightDM, Arc-Dark, Papirus-Dark ve Meles logolu Whisker Menu yapılandırmasıyla birlikte gelir.
+> **XFCE (Modern Meles Görünümü) Eklendi!** `baslat.sh` içinde artık **GNOME**, **KDE Plasma** ve **XFCE** masaüstü görünümleri seçilebiliyor (`1) gnome`, `2) kde`, `3) xfce`); LightDM, Arc-Dark, Papirus-Dark ve Meles logolu Whisker Menu yapılandırmasıyla birlikte gelir. AMA şuan releases hala eski sürüm archive orgdaki dahil 2-3 gün içerisinde 26S02 Çıkıcak.
 
 > **Birleşik `Meles OS Kurulum` (`meles-kurulum`) Aracı:** Eski Calamares tabanlı `meleskurulum.sh` (`hurdaya çıkarıldı/` klasörüne taşındı) ve `melestestkurulum` kaldırılarak tek ve birleşik PyQt5 + Bash kurucu (`meles_kurulum.sh`, `meles_kurulum_ui.py`, `meles_kurulum_backend.sh`) getirildi. Hem doğrudan boot menüsünden (`2 - Meles OS Kurulum` ile X11 kiosk modunda, üst araç çubuğuyla) hem de masaüstünden çalışır.
 
@@ -177,7 +177,7 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 
 # 🦊 Meles OS — Modern Debian-Based Live Operating System
 
-> **Meles OS 26S01 Titanium** — A live ISO operating system project tailored for Türkiye, built on Debian Bookworm with selectable **GNOME**, **KDE Plasma**, or **XFCE** desktop environments and optimized to run smoothly even on machines with 2 GB of RAM.
+> **Meles OS 26S02 Titanium** — A live ISO operating system project tailored for Türkiye, built on Debian Bookworm with selectable **GNOME**, **KDE Plasma**, or **XFCE** desktop environments and optimized to run smoothly even on machines with 2 GB of RAM.
 
 Meles OS is not just another Debian spin; it is a full-featured operating system featuring a customizable desktop experience, its own unified PyQt5 installation wizard (`Meles OS Kurulum` / `meles-kurulum`) with boot kiosk & desktop modes, a "Fine-Tuning" ("İnce Ayar") customization center, a Driver Center, a System Repair tool, and a GRUB/ISOLINUX recovery environment.
 
@@ -519,7 +519,7 @@ This project is open source and based on Debian. Debian and derivative packages 
 
 # 🦊 Meles OS — Debian Tabanlı Modern Canlı İşletim Sistemi
 
-> **Meles OS 26S01 Titanium** — Debian Bookworm tabanlı, derleme sırasında seçilebilen **GNOME**, **KDE Plasma** veya **XFCE** masaüstü ortamına sahip, 2 GB RAM'li makinelerde bile akıcı çalışacak şekilde optimize edilmiş, Türkiye'ye özel geliştirilmiş bir canlı (live) ISO işletim sistemi projesidir.
+> **Meles OS 26S02 Titanium** — Debian Bookworm tabanlı, derleme sırasında seçilebilen **GNOME**, **KDE Plasma** veya **XFCE** masaüstü ortamına sahip, 2 GB RAM'li makinelerde bile akıcı çalışacak şekilde optimize edilmiş, Türkiye'ye özel geliştirilmiş bir canlı (live) ISO işletim sistemi projesidir.
 
 Meles OS, sadece bir Debian spinsi değil; özelleştirilebilir bir masaüstü deneyimi, hem boot menüsünden kiosk modda hem de masaüstünden çalışan birleşik PyQt5 kurulum sihirbazı (`Meles OS Kurulum` / `meles-kurulum`), "İnce Ayar" özelleştirme merkezi, Sürücü Kurma Merkezi, Sistem Onarımı aracı ve bir kurtarma ortamıyla birlikte gelen tam boyutlu bir işletim sistemidir.
 
