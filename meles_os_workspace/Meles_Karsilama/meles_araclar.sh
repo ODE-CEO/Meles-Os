@@ -139,7 +139,9 @@ elif [ "$1" == "--act-taskman" ]; then
     xfce4-taskmanager 2>/dev/null || gnome-system-monitor 2>/dev/null || htop &
     exit 0
 elif [ "$1" == "--act-driver" ]; then
-    if [ -x /usr/local/bin/meles_glass_center.py ]; then
+    if [ -x /usr/local/bin/meles_surucu_merkezi.py ]; then
+        python3 /usr/local/bin/meles_surucu_merkezi.py &
+    elif [ -x /usr/local/bin/meles_glass_center.py ]; then
         python3 /usr/local/bin/meles_glass_center.py &
     else
         software-properties-gtk --open-tab=4 2>/dev/null || hardinfo 2>/dev/null || (gnome-terminal -- bash -c "inxi -Fz; read -p 'Kapat...'") &
