@@ -95,7 +95,7 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 ### GNOME
 
 #### Minimum
-* **İşlemci:** 64-bit (x86_64) çift çekirdek işlemci
+* **İşlemci:** 64-bit (x86_64) tek çekirdek işlemci
 * **Bellek:** 2 GB RAM
 * **Depolama:** 20 GB boş disk alanı
 * **GPU ve VRAM:** 16 MB veya daha fazla video belleği, OpenGL 2.1 destekli ekran kartı
@@ -115,7 +115,7 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 ### KDE Plasma
 
 #### Minimum
-* **İşlemci:** 64-bit (x86_64) çift çekirdek işlemci
+* **İşlemci:** 64-bit (x86_64) tek çekirdek işlemci
 * **Bellek:** 2 GB RAM
 * **Depolama:** 25 GB boş disk alanı
 * **GPU ve VRAM:** 16 MB veya daha fazla video belleği, OpenGL 2.1 destekli ekran kartı
