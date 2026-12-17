@@ -1,4 +1,3 @@
-
 THIRD-PARTY COMPONENTS & LINUX KERNEL NOTICE:
 While original scripts, configuration files, and custom tools developed by 
 Melesuyesi are licensed under the MIT License above, any modified or 
@@ -21,11 +20,13 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 
 > KDE version added. **!!!WARNING!!! DUE TO THE LARGE FILE SIZE, THE KDE VERSIONS ARE NOT IN THE 'RELEASES' SECTION; A SEPARATE LINK IS PROVIDED.** Link: https://archive.org/details/26-s-01-kde
 
-> 'baslat.sh' now includes an option to select the desktop environment (KDE or GNOME).
+> **XFCE (Modern Meles Appearance) added!** `baslat.sh` now lets you select between **GNOME**, **KDE Plasma**, and **XFCE** during the ISO build (`1) gnome`, `2) kde`, `3) xfce`), with dedicated LightDM, Arc-Dark, Papirus-Dark, and Whisker Menu configurations.
+
+> **Unified `Meles OS Kurulum` (`meles-kurulum`) installer:** The legacy Calamares script (`meleskurulum.sh`, moved to `hurdaya çıkarıldı/`) and `melestestkurulum` have been replaced by a single PyQt5 + Bash installer (`meles_kurulum.sh`, `meles_kurulum_ui.py`, `meles_kurulum_backend.sh`). It runs both directly from the boot menu (`2 - Meles OS Kurulum` in X11 kiosk mode with a top utility bar) and from the live desktop.
+
+> **New & Updated System Tools:** Added PyQt5-based **Meles Driver Center** (`meles_surucu_merkezi.py`) and **Meles System Repair** (`meles-sistem-onarim.py`), updated **Meles Merkez** (`meles_merkez.py`) and **Package Update Center**, replaced `Meles Browser` with **Firefox ESR**, and added boot emergency diagnostics (`meles-bsod.sh`).
 
 # Coming Soon
-
-> Xfce version to be added.
 
 > Bugs will be fixed.
 
@@ -35,13 +36,15 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 
 > Kde Sürümü Eklendi **!!!UYARI!!! DOSYA BOYUTU FAZLA OLDUĞUNDAN DOLAYI KDE SÜRÜMLERI RELEASES KISMINDA YOKTUR BAŞKA LINKI VARDIR** Link: https://archive.org/details/26-s-01-kde
 
-> baslat.sh'de Artık Görünüm Seçme Var (Kde ve Gnome)
+> **XFCE (Modern Meles Görünümü) Eklendi!** `baslat.sh` içinde artık **GNOME**, **KDE Plasma** ve **XFCE** masaüstü görünümleri seçilebiliyor (`1) gnome`, `2) kde`, `3) xfce`); LightDM, Arc-Dark, Papirus-Dark ve Meles logolu Whisker Menu yapılandırmasıyla birlikte gelir.
+
+> **Birleşik `Meles OS Kurulum` (`meles-kurulum`) Aracı:** Eski Calamares tabanlı `meleskurulum.sh` (`hurdaya çıkarıldı/` klasörüne taşındı) ve `melestestkurulum` kaldırılarak tek ve birleşik PyQt5 + Bash kurucu (`meles_kurulum.sh`, `meles_kurulum_ui.py`, `meles_kurulum_backend.sh`) getirildi. Hem doğrudan boot menüsünden (`2 - Meles OS Kurulum` ile X11 kiosk modunda, üst araç çubuğuyla) hem de masaüstünden çalışır.
+
+> **Yeni ve Güncellenen Sistem Araçları:** PyQt5 tabanlı **Meles Sürücü Kurma Merkezi** (`meles_surucu_merkezi.py`) ve **Meles Sistem Onarımı** (`meles-sistem-onarim.py`) eklendi, **Meles Merkez** (`meles_merkez.py`) ile **Paket Kurma ve Güncelleme Merkezi** güncellendi, `Meles Browser` yerine **Firefox ESR** konumlandırıldı ve acil durum boot tanılama ekranı (`meles-bsod.sh`) eklendi.
 
 # Yakında Gelicekler
 
-> Xfce sürümü gelicek
-
-> Hatalar düzeltilecek
+> Hatalar düzeltilecek.
 
 ## System Requirements
 
@@ -86,7 +89,22 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 ---
 
 ### Xfce
-> *Coming soon!*
+
+#### Minimum
+* **Processor:** 64-bit (x86_64) single-core processor
+* **Memory:** 2 GB RAM (runs even lighter than GNOME and KDE Plasma)
+* **Storage:** 15 GB of free disk space
+* **GPU & VRAM:** 16 MB or more of video memory, OpenGL 2.1 compatible graphics card
+* **Display Resolution:** 720p (1280x720) or higher, 24-bit color depth
+* **Boot:** UEFI or BIOS (Legacy); a signed bootloader may be required if Secure Boot is enabled
+
+#### Recommended
+* **Processor:** 64-bit (x86_64) dual-core or higher processor
+* **Memory:** 4 GB or more RAM
+* **Storage:** 32 GB or larger SSD
+* **GPU & VRAM:** 64 MB or more of video memory, OpenGL 2.1+ compatible graphics card
+* **Display Resolution:** 1080p (1920x1080) or higher, 24-bit color depth
+* **Network:** Internet connection (for system updates, Flatpak repositories, and online features)
 
 ---
 
@@ -133,21 +151,35 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 ---
 
 ### Xfce
-> *Yakında!*
+
+#### Minimum
+* **İşlemci:** 64-bit (x86_64) tek çekirdek işlemci
+* **Bellek:** 2 GB RAM (GNOME ve KDE Plasma'ya göre daha düşük bellek tüketimi)
+* **Depolama:** 15 GB boş disk alanı
+* **GPU ve VRAM:** 16 MB veya daha fazla video belleği, OpenGL 2.1 destekli ekran kartı
+* **Ekran Çözünürlüğü:** 720p (1280x720) veya daha yüksek, 24 bit renk derinliği
+* **Önyükleme:** UEFI veya BIOS (Legacy); Secure Boot etkinleştirildiğinde imzalı önyükleyici gerekebilir
+
+#### Önerilen
+* **İşlemci:** 64-bit (x86_64) çift çekirdek veya daha yüksek işlemci
+* **Bellek:** 4 GB veya daha fazla RAM
+* **Depolama:** 32 GB veya daha büyük SSD
+* **GPU ve VRAM:** 64 MB veya daha fazla video belleği, OpenGL 2.1+ destekli ekran kartı
+* **Ekran Çözünürlüğü:** 1080p (1920x1080) veya daha yüksek, 24 bit renk derinliği
+* **Ağ:** İnternet bağlantısı (sistem güncellemeleri, Flatpak depoları ve çevrimiçi özellikler için)
 
 ### Görünümler Arasındaki Fark
-* **GNOME:** Daha ağırdır ama modern bir yapı sunar.
-* **KDE Plasma:** Modern ve şıktır; ayrıca kaynak tüketimi GNOME'a göre biraz daha düşüktür.
-* **Xfce:** Klasik bir görünüme ve düşük kaynak tüketimine sahiptir.
-
+* **GNOME:** Daha ağırdır ama modern bir yapı sunar (Dash-to-Panel, ArcMenu, Blur-my-Shell, GSConnect).
+* **KDE Plasma:** Modern ve şıktır; ayrıca kaynak tüketimi GNOME'a göre biraz daha düşüktür (SDDM, MelesDark, KDE Connect, Plasma Discover).
+* **Xfce:** Klasik, hızlı ve çok düşük kaynak tüketimine sahiptir (LightDM, Arc-Dark, Whisker Menu, Thunar, KDE Connect).
 
 -----------------------------------------------------------------------------
 
 # 🦊 Meles OS — Modern Debian-Based Live Operating System
 
-> **Meles OS 26S01 Titanium** — A live ISO operating system project tailored for Türkiye, built on Debian Bookworm with a GNOME desktop environment and optimized to run smoothly even on machines with 2 GB of RAM.
+> **Meles OS 26S01 Titanium** — A live ISO operating system project tailored for Türkiye, built on Debian Bookworm with selectable **GNOME**, **KDE Plasma**, or **XFCE** desktop environments and optimized to run smoothly even on machines with 2 GB of RAM.
 
-Meles OS is not just another Debian spin; it is a full-featured operating system featuring a customizable desktop experience, its own installation wizard (`melestestkurulum`), Calamares integration, a "Fine-Tuning" ("İnce Ayar") customization center, and a recovery environment.
+Meles OS is not just another Debian spin; it is a full-featured operating system featuring a customizable desktop experience, its own unified PyQt5 installation wizard (`Meles OS Kurulum` / `meles-kurulum`) with boot kiosk & desktop modes, a "Fine-Tuning" ("İnce Ayar") customization center, a Driver Center, a System Repair tool, and a GRUB/ISOLINUX recovery environment.
 
 ---
 
@@ -155,12 +187,13 @@ Meles OS is not just another Debian spin; it is a full-featured operating system
 
 Meles OS is designed to provide the user with:
 
-* **A fast and smooth live experience** — Runs reliably on computers with 2 GB of RAM using zram, earlyoom, and system service optimizations.
-* **Two different installation paths** — The official Calamares-based installer and the PyQt5-based `melestestkurulum` wizard that runs from the desktop.
-* **Meles-branded visual identity** — Custom GRUB/Plymouth screens, M-logo themes, and a dark-mode-focused interface.
+* **A fast and smooth live experience** — Runs reliably on computers with 2 GB of RAM using zram, earlyoom, zswap, and system service optimizations.
+* **Three selectable desktop editions** — Choose between **GNOME** (Titanium), **KDE Plasma**, and **XFCE** (Modern Meles) at build time via `baslat.sh`.
+* **Unified boot & desktop installer (`meles-kurulum`)** — PyQt5-based installation wizard supporting both direct X11 kiosk boot installation (`2 - Meles OS Kurulum`) and desktop execution (real disk install on Live ISO, safe simulation mode on installed systems).
+* **Meles-branded visual identity** — Custom GRUB/Plymouth screens, M-logo themes, SDDM/LightDM/GDM3 dark themes, and a dark-mode-focused interface.
 * **Comprehensive customization** — Manage the panel, theme, wallpaper, font, power profile, and more from one place with "Fine-Tuning" ("İnce Ayar", `meles_ince_ayar`).
-* **Mobile integration** — Phone connectivity via GSConnect (KDE Connect-like).
-* **Backup and recovery** — Timeshift and Déjà Dup integration; an 8-action recovery menu accessible via GRUB and ISOLINUX.
+* **Mobile integration** — Phone connectivity via **GSConnect** on GNOME and **KDE Connect** on KDE Plasma and XFCE.
+* **Backup and recovery** — Timeshift and Déjà Dup integration; an 8-action recovery menu accessible via GRUB and ISOLINUX, plus GUI system repair (`meles-sistem-onarim.py`).
 
 ---
 
@@ -168,63 +201,81 @@ Meles OS is designed to provide the user with:
 
 ```
 meles_os_workspace/
-├── baslat.sh                     # Main ISO build script (live-build)
-├── meleskurulum.sh               # Official Calamares-based installer
-├── melestestkurulum.sh           # Desktop PyQt5 installer launcher (bootstrap)
-├── melestestkurulum_ui.py        # Test installer PyQt5 UI
-├── melestestkurulum_backend.sh   # Test installer background installation engine
-├── 01_ayarlar_ve_paketler.sh     # live-build package list and boot parameters
-├── 02_kancalar_ve_boot.sh        # Chroot hooks, Plymouth, hidden protocols
-├── 03_meles_arayuz_ve_sistem.sh  # Interface, GRUB theme, RAM optimization, logo
-├── 04_meles_uygulamalar_ve_ai.sh # App shortcuts, desktop icons, AI tools
+├── baslat.sh                     # Main ISO build script (live-build, GNOME/KDE/XFCE selection)
+├── meles_kurulum.sh              # Unified installer launcher & desktop shortcut setup
+├── meles_kurulum_ui.py           # Unified PyQt5 installer UI (boot kiosk & desktop modes)
+├── meles_kurulum_backend.sh      # Real disk installation engine (GPT, unsquashfs, GRUB, Plymouth)
+├── 01_ayarlar_ve_paketler.sh     # live-build package lists (GNOME/KDE/XFCE) and boot parameters
+├── 02_kancalar_ve_boot.sh        # Chroot hooks, display manager setup, kiosk mode, Plymouth, secrets
+├── 03_meles_arayuz_ve_sistem.sh  # Desktop themes, GRUB theme, RAM optimization, XFCE wrappers, logo
+├── 04_meles_uygulamalar_ve_ai.sh # App shortcuts, desktop icons, driver/repair/update tools
 ├── app.sh                        # Application and injector (part 1)
+├── app_part2.sh                  # Windows Bridge (.exe/.msi), tray & quick access (part 2)
+├── meles_merkez.py               # Meles Merkez (central PyQt5 application hub)
+├── meles_surucu_merkezi.py       # Meles Driver Center (PyQt5 hardware/driver detector & installer)
+├── meles-sistem-araci.sh         # Privileged backend for driver & memory management
+├── meles-sistem-onarim.py        # Meles System Repair GUI (packages, boot/GRUB, hardware diagnostics)
+├── meles-sistem-onarim.sh        # System repair shell backend
+├── meles_glass_center.py         # Meles Control Center (glass-style hardware & resource manager)
 ├── gelismis_ayarlar.sh           # Advanced Settings / Control Center (bash)
+├── meles_gorunum_insaa.sh        # Appearance & control center builder (bash/YAD)
 ├── meles_ayarlar_menu.py         # Advanced Settings modern PyQt5 menu
+├── guncelleme_merkezi.sh         # Package Install & Update Center
+├── meles-hizli-yukleyici.sh      # Meles Package Center (quick APT installer)
+├── meles_first_run.py            # First-run / startup guide (Gaming, Office, Dev discovery)
 ├── meles-kurtarma.sh             # GRUB/ISOLINUX recovery menu (8 actions)
-├── meles-post-install.sh         # Post-install cleanup and auto-login
+├── meles-bsod.sh                 # Emergency target boot failure diagnostic screen
+├── meles-post-install.sh         # Post-install cleanup and automatic login configuration
 ├── Meles_Karsilama/
 │   ├── meles_ince_ayar.sh        # Fine-Tuning bash engine (YAD-based)
 │   ├── meles_ince_ayar_ui.py     # Fine-Tuning PyQt5 UI
 │   ├── meles_karsilama.sh        # Welcome center
 │   ├── meles_araclar.sh          # Meles tools
-│   └── meles_tur.sh              # Meles system tour
+│   ├── meles_tur.sh              # Meles system tour launcher
+│   └── meles_tur_ui.py           # Meles system tour PyQt5 UI
+├── hurdaya çıkarıldı/            # Retired scripts (including legacy meleskurulum.sh)
 ├── meleslogo.png / meleslogo.svg # Meles brand logo (opaque, white-square issue fixed)
 ├── config/                       # live-build configuration (bootloader, includes.chroot, hooks)
 └── README.md                     # This file
-
 ```
 
 ---
 
 ## 🎯 Key Features
 
-### 1. Two Installation Methods
+### 1. Unified Installer (`Meles OS Kurulum` / `meles-kurulum`)
 
-Meles OS offers two separate installation flows:
+Meles OS replaces both the legacy Calamares script (`meleskurulum.sh`) and `melestestkurulum` with a single unified PyQt5 + Bash installer (`meles_kurulum_ui.py` + `meles_kurulum_backend.sh`):
 
-| Feature | `meleskurulum` (Calamares) | `melestestkurulum` (PyQt5) |
+| Feature | Boot Kiosk Mode (`--boot`) | Desktop Mode (`meles-kurulum`) |
 | --- | --- | --- |
-| Engine | Calamares (official Debian) | Custom-written PyQt5 + Bash engine |
-| Runtime Environment | Live ISO session | Desktop (test/preview) and live ISO |
-| Appearance | Meles-branded QSS + slideshow | Dark-mode, card-based, stepped wizard |
-| System Type | packagechooser (desktop, gaming, developer, server, minimal) | Same profiles, via card selection |
-| Software Selection | Optional package groups | Catalog-based checkbox selection |
-| Fine-Tuning Integration | dconf transfer | Live application with Meles Fine-Tuning |
-| Real Disk Installation | Yes | Yes (on live ISO) |
-| Simulation Mode | No | Yes (desktop test mode) |
+| Entry Point | Boot menu `2 - Meles OS Kurulum` (`meles_mode=install`) | Desktop icon `Meles OS Kurulum` or terminal `meles-kurulum` |
+| Environment | Dedicated X11 kiosk session (`meles-kiosk.service` + `mutter`/`kwin_x11`/`xfwm4`) | Live desktop or installed desktop |
+| Top Utility Bar | Online status, keyboard switcher (`tr`/`us`/`de`), resolution (`xrandr`), Wi-Fi, Drivers, GParted, Terminal, Switch to Desktop, Reboot, Shutdown, Clock | Standard desktop window |
+| System Profiles | 5 card profiles: `Masaüstü`, `Oyun İstasyonu`, `Geliştirici`, `Sunucu`, `Minimal` | Same 5 profiles |
+| Software Selection | Catalog-based checkboxes (APT & Flathub) | Same catalog |
+| Fine-Tuning Integration | `dconf` transfer & launchable `Meles İnce Ayar` | Live preview + `dconf` transfer |
+| Real Disk Installation | Yes (Live ISO SquashFS) | Yes (on Live ISO) |
+| Simulation Mode | No | Yes (when run outside Live ISO) |
 
-**`melestestkurulum`** is **not added** to the boot menu and `meleskurulum.sh` is **not modified**. It is completely standalone and can be launched by double-clicking on the desktop.
+### 2. Three Desktop Environments (`GNOME`, `KDE Plasma`, `XFCE`)
 
-### 2. Meles Branding & Appearance
+Selected interactively during `sudo ./baslat.sh` (or via `MELES_MASAUSTU=gnome|kde|xfce`):
 
-* **GRUB theme**: Black `#0a0a12` background, M logo, `#38bdf8` (Meles blue) accents, white/#e2e8f0 text.
+* **GNOME (Titanium)**: GDM3 (X11 forced), Dash-to-Panel, ArcMenu with Meles M-logo, Blur-my-Shell, Caffeine, AppIndicator, Adwaita-dark, GSConnect.
+* **KDE Plasma**: SDDM with custom `meles` theme, `MelesDark` color scheme, Papirus-Dark icons, Meles Kickoff start icon, KDE Connect, Plasma Discover.
+* **XFCE (Modern Meles)**: LightDM with dark `lightdm-gtk-greeter` theme, `Arc-Dark` + `Papirus-Dark`, dark bottom panel CSS, Whisker Menu with Meles logo, `xfce4-terminal`, `thunar`, `mousepad`, `ristretto`, `xfce4-notifyd`, KDE Connect, and compatibility wrappers for GNOME tool calls.
+
+### 3. Meles Branding & Appearance
+
+* **GRUB theme**: Black `#0a0a12` background, M logo, `#38bdf8` (Meles blue) accents, white/#e2e8f0 text, and automatic post-install `Meles OS Kurtarma Menüsü` entry.
 * **Plymouth**: M logo on a black background with a circular loading animation.
-* **Calamares QSS**: Completely rewritten dark-theme stylesheet (`stylesheet.qss`).
-* **Logo**: The transparent/white-square issue in `meleslogo.png` has been fixed; opaque background, white letter M, and blue outline.
+* **Display Managers**: Customized dark login/greeter configs for GDM3, SDDM, and LightDM.
+* **Logo**: `meleslogo.png` (1024×1024, opaque background) and `meleslogo.svg` backup.
 
-### 3. Fine-Tuning Center (`meles_ince_ayar`)
+### 4. Fine-Tuning Center (`meles_ince_ayar`)
 
-As an alternative to the limited settings boxes of other distributions, Meles OS has its own "Fine-Tuning" ("İnce Ayar") tool:
+Meles OS includes its own "Fine-Tuning" ("İnce Ayar") tool (`meles_ince_ayar_ui.py` / `meles_ince_ayar.sh`):
 
 * **Panel & Clock**: Dash-to-Panel position, height, opacity, auto-hide, ArcMenu layout, clock format.
 * **Theme & Wallpaper**: GTK, icon, and cursor themes; Titanium Dark, Obsidian, Midnight Blue, Nord Slate, Clean Light presets; wallpaper selection.
@@ -238,25 +289,30 @@ As an alternative to the limited settings boxes of other distributions, Meles OS
 
 The interface runs in two modes: PyQt5 (default, stable) and YAD/GTK3 (fallback).
 
-### 4. Advanced Settings (`gelismis_ayarlar.sh` / `meles_ayarlar_menu.py`)
+### 5. Driver Center, System Repair & Control Centers
 
-A control center containing features such as a system report, update manager, Flatpak update, and system info. It can be used with the PyQt5 modern interface or the bash-based engine.
+* **Meles Sürücü Kurma Merkezi (`meles_surucu_merkezi.py`)**: Scans GPU (NVIDIA/AMD/Intel), Wi-Fi/LAN, audio, Bluetooth, and CPU microcode, displays active kernel drivers, and installs missing drivers in one click via `meles-sistem-araci.sh`.
+* **Meles Sistem Onarımı (`meles-sistem-onarim.py`)**: GUI repair utility for fixing broken packages/dependencies, rebuilding `initramfs` and GRUB, and viewing hardware/driver diagnostics.
+* **Meles Kontrol Merkezi (`meles_glass_center.py`)** & **Gelişmiş Ayarlar (`gelismis_ayarlar.sh` / `meles_ayarlar_menu.py`)**: Hardware/resource management, system reports, update management, and appearance controls.
+* **Meles Paket Kurma ve Güncelleme Merkezi (`guncelleme_merkezi.sh`)** & **Meles Paket Merkezi (`meles-hizli-yukleyici.sh`)**: Application search, APT/Flatpak package management, and system updates.
 
-### 5. Meles Merkez (Meles Hub)
+### 6. Meles Merkez (Meles Hub)
 
-An application suite from which you can launch all Meles applications from a single list. It supports search and category filtering, with Meles tools placed at the top of the list.
+An application suite (`meles_merkez.py`) from which you can launch all Meles applications and categorized apps from a single list. Supports search, category filtering (`Oyun`, `Ofis ve Öğrenci`, `Yazılım Geliştirme`, `Başlangıç ve Rehber`, `Sistem ve Güncellemeler`, `Meles Uygulamaları`), and quick launch of the First-Run Guide (`Meles_Ilk_Acilis`).
 
-### 6. Phone Connection (GSConnect)
+### 7. Phone Connection (GSConnect / KDE Connect)
 
-Meles OS uses only **GSConnect** (`gnome-shell-extension-gsconnect`) for phone connectivity. Custom backup methods have been removed; it provides a smooth KDE Connect-like experience.
+* **GNOME**: Uses **GSConnect** (`gnome-shell-extension-gsconnect`).
+* **KDE Plasma & XFCE**: Uses **KDE Connect** (`kdeconnect` / `kdeconnect-app`).
+* Launched uniformly via `/usr/local/bin/meles-telefon` (`Meles_Telefon_Baglantisi.desktop`).
 
-### 7. Backup (Timeshift + Déjà Dup)
+### 8. Backup (Timeshift + Déjà Dup)
 
-Timeshift for system snapshots and Déjà Dup for personal file backups are integrated. Desktop shortcuts and packages are available on the live ISO.
+Timeshift for system snapshots and Déjà Dup for personal file backups are integrated via `/usr/local/bin/meles-yedekleme` (`Meles_Yedekleme.desktop`).
 
-### 8. Recovery Menu (`meles-kurtarma.sh`)
+### 9. Recovery Menu (`meles-kurtarma.sh`) & Boot Diagnostics (`meles-bsod.sh`)
 
-An 8-action recovery menu accessible via GRUB (`3 - Kurtarma menüsüne git` / go to recovery menu) and ISOLINUX (`label recovery`):
+An 8-action recovery menu accessible via GRUB (`3 - Kurtarma menusune git` and installed-system `Meles OS Kurtarma Menüsü`) and ISOLINUX (`label recovery`):
 
 1. File system repair (fsck)
 2. GRUB bootloader repair
@@ -267,18 +323,20 @@ An 8-action recovery menu accessible via GRUB (`3 - Kurtarma menüsüne git` / g
 7. Drop to terminal
 8. Reboot
 
+Additionally, `meles-bsod.service` (`meles-bsod.sh`) attaches to `emergency.target` to present boot failure diagnostics if systemd enters emergency mode.
+
 ---
 
 ## 💾 2 GB RAM Optimization
 
-Meles OS is especially carefully optimized for low-memory machines:
+Meles OS is carefully optimized for low-memory machines:
 
-* **zram**: `PERCENT=10` (reduced from the previous `%25` to prevent aggressive swapping).
-* **earlyoom**: OOM protection with `-m 8 -s 5` thresholds.
+* **zram**: `PERCENT=10`, `ALGO=lz4`, `PRIORITY=100` (prevents aggressive swapping while keeping headroom).
+* **earlyoom**: OOM protection with `-r 3600 -m 8 -s 5` thresholds.
 * **zswap**: `zswap.enabled=1`, `zswap.compressor=lz4`, `zswap.max_pool_percent=20` (live boot parameter).
-* **sysctl**: Memory pressure reduced with `vm.swappiness=180`, `vm.vfs_cache_pressure=50`, and watermark settings.
-* **Service masking**: Heavy background services such as Tracker, Evolution, and GNOME Software are disabled.
-* **Live boot options**: Separate menu entries for `1 - Live Oturum (Standart - 2GB+ RAM)` and `2 - Live Oturum (RAM'den çalıştır - 4GB+ RAM)`.
+* **sysctl**: Memory pressure tuned with `vm.swappiness=180`, `vm.vfs_cache_pressure=50`, `vm.watermark_boost_factor=15000`, `vm.watermark_scale_factor=125`.
+* **Service masking**: Heavy background services (`tracker-extract-3`, `tracker-miner-fs-3`, `tracker-writeback-3`, `evolution-source-registry`, `evolution-calendar-factory`, `gnome-software-service.desktop`) are disabled/masked.
+* **Pure Terminal Mode (`Meles_Terminal_Modu.desktop`)**: Allows closing the graphical desktop (`masaustu-kapat`) to free RAM and returning with `masaustu-ac`.
 
 ---
 
@@ -289,32 +347,29 @@ The project produces a Debian Bookworm-based live ISO using [live-build](https:/
 ### Requirements
 
 ```bash
-sudo apt install live-build debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin \
-     syslinux isolinux xorriso imagemagick plymouth plymouth-themes
-
+sudo apt install live-build debootstrap curl wget coreutils imagemagick unzip zip \
+     fonts-dejavu-core syslinux-common squashfs-tools grub-pc-bin grub-efi-amd64-bin \
+     syslinux isolinux xorriso plymouth plymouth-themes
 ```
 
 ### Build Steps
 
-1. Clone the repository (or prepare your working directory):
+1. Prepare your working directory:
 
 ```bash
 cd /home/yagiz/meles_os_workspace
-
 ```
 
-2. Run the build script as root:
+2. Run the build script as root (select `gnome`, `kde`, or `xfce` when prompted, or pass `MELES_MASAUSTU=xfce sudo -E ./baslat.sh`):
 
 ```bash
 sudo ./baslat.sh
-
 ```
 
 3. When finished, the output ISO file is:
 
 ```bash
 ./meles-os-beta.iso
-
 ```
 
 ### Build Modules
@@ -323,33 +378,30 @@ sudo ./baslat.sh
 
 | Module | Description |
 | --- | --- |
-| `01_ayarlar_ve_paketler.sh` | Package list, boot parameters, GRUB/ISOLINUX splash images |
-| `02_kancalar_ve_boot.sh` | Chroot hooks, Plymouth theme, hidden protocols |
-| `03_meles_arayuz_ve_sistem.sh` | Interface, GRUB theme, RAM optimization, logo integration |
-| `04_meles_uygulamalar_ve_ai.sh` | Application shortcuts, desktop icons, AI tools |
-| `app.sh` | Application and injector (part 1) |
+| `01_ayarlar_ve_paketler.sh` | Package list (`gnome`/`kde`/`xfce`), Flathub hook, boot parameters, GRUB/ISOLINUX splash images |
+| `02_kancalar_ve_boot.sh` | Chroot hooks, GDM3/SDDM/LightDM autologin, `meles-kiosk.service`, Plymouth theme, emergency BSOD, secret protocol |
+| `03_meles_arayuz_ve_sistem.sh` | Desktop appearance (`gnome`/`kde`/`xfce`), GRUB theme, RAM optimization, XFCE wrappers, logo & wallpaper integration |
+| `04_meles_uygulamalar_ve_ai.sh` | Unified `meles-kurulum`, driver/repair/update tools, desktop icons, sudoers, desktop trust autostart |
+| `app.sh` & `app_part2.sh` | Application suite, Welcome center, Windows Bridge (`.exe`/`.msi`), sentinel & tray tools |
 
 ---
 
-## 🖥️ Installation Usage
+## 🖥️ Boot Menu & Installation Usage
 
-### Installing from the Live ISO (Calamares)
+### Boot Menu Entries (GRUB & ISOLINUX)
 
-1. Write the ISO to a USB drive (e.g., `dd` or Ventoy).
-2. Boot the computer from the USB drive.
-3. Select **`1 - Live Oturum (Standart - 2GB+ RAM)`** from the GRUB menu.
-4. When the desktop opens, double-click the `Meles OS Kur` icon → the Calamares-based installer opens.
-5. Select the system type, software groups, and target disk.
-6. Reboot the system when the installation finishes.
+1. **`1 - Live Oturum`** — Standard live session (`meles_mode=live`, zswap enabled).
+2. **`2 - Meles OS Kurulum`** — Direct X11 kiosk installer (`meles_mode=install`).
+3. **`3 - Kurtarma menusune git`** — 8-action recovery menu (`meles_mode=recovery`).
+4. **`4 - Guvenli mod (Live, nomodeset)`** — Failsafe live session with `nomodeset noapic noacpi` and Plymouth disabled.
+5. **`5 - BIOS / UEFI ayarlarina don`** — Enters UEFI firmware setup (`fwsetup`) or reboots for BIOS access.
 
-### Desktop Test Installation (`melestestkurulum`)
+### Installing via Boot Menu or Live Desktop (`Meles OS Kurulum`)
 
-`melestestkurulum` is **not** in the boot menu. It is run from the desktop:
-
-1. Log in to the live ISO session.
-2. Double-click the **Meles OS Test Kurulumu** icon on the desktop (or run `melestestkurulum` from a terminal).
-3. The PyQt5 wizard opens: Welcome → System Type → Disk → User → Software → Customization → Summary → Install → Finish.
-4. Real disk installation is enabled only when a **Live ISO SquashFS** is detected; otherwise it runs in desktop test/simulation mode.
+1. Write the ISO to a USB drive (e.g., `dd` or Ventoy) and boot from it.
+2. Either select **`2 - Meles OS Kurulum`** directly from the boot menu (launches the fullscreen X11 kiosk installer with top utility bar) **OR** boot **`1 - Live Oturum`** and double-click **Meles OS Kurulum** on the desktop (or run `meles-kurulum`).
+3. Follow the 9-step PyQt5 wizard: Welcome → System Type → Disk Selection → User & Region → Software Selection → Customization (`Meles İnce Ayar`) → Summary → Install → Finish.
+4. Real disk installation is enabled whenever a **Live ISO SquashFS** is detected; on an already installed desktop it runs in safe simulation/test mode.
 
 ---
 
@@ -370,45 +422,48 @@ sudo ./baslat.sh
 
 * File: `meleslogo.png` (1024×1024, opaque background)
 * SVG backup: `meleslogo.svg`
-* Usage: GRUB, Plymouth, Calamares branding, desktop shortcut icons, panel "M" button.
+* Usage: GRUB, Plymouth, SDDM/LightDM, `Meles OS Kurulum` branding, desktop shortcut icons, ArcMenu / Kickoff / Whisker Menu button.
 
 ---
 
 ## 📱 Desktop and Menu Integration
 
-All Meles applications are copied under `/usr/share/applications` and `/etc/skel/{Desktop,Masaüstü}`:
+Desktop shortcuts copied to `/etc/skel/{Desktop,Masaüstü}`:
 
-* `Meles_Merkez.desktop` — Meles Merkez (application suite)
-* `Meles_OS_Kur.desktop` — Official installer (Calamares)
-* `Meles_Test_Kurulumu.desktop` — `melestestkurulum` (desktop test installer)
+* `Meles_Merkez.desktop` — Meles Merkez (application hub)
+* `Meles_OS_Kurulum.desktop` — Unified Meles OS Installer (`meles-kurulum`, automatically removed after installation)
+* `Meles_Yedekleme.desktop` — Timeshift / Déjà Dup backup
+* `Meles_Telefon_Baglantisi.desktop` — GSConnect (GNOME) / KDE Connect (KDE & XFCE)
+* `Kisisel_Klasor.desktop` — Home folder shortcut
+
+Additional Meles applications under `/usr/share/applications`:
+
+* `Meles_Surucu_Merkezi.desktop` — Meles Driver Center
+* `Meles_Sistem_Onarim.desktop` — Meles System Repair
+* `Meles_Kontrol_Merkezi.desktop` — Meles Control Center (glass UI)
+* `Meles_Paket_Guncelleme.desktop` — Meles Package Install & Update Center
+* `Meles_Paket_Yukleyici.desktop` — Meles Package Center
+* `Meles_Ilk_Acilis.desktop` — Meles Startup Guide
 * `Meles_Gelismis_Ayarlar.desktop` — Advanced Settings
 * `Meles_Karsilama.desktop` — Welcome Center
-* `Meles_Yedekleme.desktop` — Timeshift / Déjà Dup
-* `Meles_Telefon_Baglantisi.desktop` — GSConnect
-* `Meles_Kurtarma.desktop` — System repair / recovery
-* `Meles_Surucu_Kurucu.desktop` — Driver installer
-* `Meles_Kontrol_Merkezi.desktop` — Control Center
-
-No **extra entry** is added to the boot menu; `melestestkurulum` is provided solely via a desktop shortcut and a `/usr/share/applications` entry.
+* `Meles_Heroic.desktop` / `Meles_Uygulama_Magazasi.desktop` — Store & Heroic shortcuts
+* `Meles_Tasking.desktop` / `Meles_Ekran_Alintisi.desktop` / `Meles_Terminal_Modu.desktop` — Desktop-aware task manager, screenshot, and terminal mode
+* `Firefox.desktop` — Firefox ESR
 
 ---
 
 ## 🔧 Developer Notes
 
-### `melestestkurulum` Backend Flow
+### `meles_kurulum_backend.sh` Flow
 
-1. Locates the SquashFS image at `/run/live/medium/live/filesystem.squashfs`.
-2. Partitions the target disk as GPT (BIOS boot + EFI + root EXT4).
-3. Extracts the live system image to the target disk with `unsquashfs`.
-4. Configures `/etc/fstab`, hostname, timezone, keyboard, and user account.
-5. Transfers dconf preferences (from Fine-Tuning) to the new system.
-6. Installs additional packages based on the selected system type (Gaming → Steam/Lutris, Developer → Geany/Git, etc.).
-7. Performs driver detection (NVIDIA/AMD/Intel).
-8. Configures GRUB bootloader installation and runs `update-grub`.
-
-### Calamares Module: `meles-packages`
-
-A custom Python job module (`/usr/lib/*/calamares/modules/meles-packages/main.py`) that reads Calamares's `packagechooser` (legacy mode) selection and installs the chosen package groups into the target system. If there is no internet connection, installation does not stop on a single package error; it skips and continues.
+1. Locates the SquashFS image at `/run/live/medium/live/filesystem.squashfs` (with fallbacks under `/lib/live/mount/medium/live/` and `/run/live/rootfs/`).
+2. Partitions the target disk as GPT (2 MiB `bios_grub` + 512 MiB FAT32 `ESP` + remaining EXT4 root).
+3. Extracts the live system image to `/mnt/meles_target` with `unsquashfs`.
+4. Configures `/etc/fstab`, hostname, timezone, keyboard layout, and user account, plus autologin for **GDM3**, **SDDM**, or **LightDM**.
+5. Transfers `dconf` preferences (from Fine-Tuning) to `/etc/dconf/db/local.d/90-meles-installer-tweaks`.
+6. Purges `live-boot` / `live-config` packages and installs profile + catalog packages (APT + Flathub) if online.
+7. Performs GPU driver detection (NVIDIA/AMD/Intel) when requested.
+8. Runs `meles-post-install.sh`, disables `meles-kiosk.service`, removes installer desktop shortcuts, seals Plymouth & `/etc/default/grub`, installs GRUB (UEFI and/or BIOS), and runs `update-initramfs` + `update-grub`.
 
 ### Fine-Tuning Backend Commands
 
@@ -427,7 +482,6 @@ A custom Python job module (`/usr/lib/*/calamares/modules/meles-packages/main.py
 --apply-superkey (arcmenu | gnome)
 --backup-panel / --reset-panel
 --onizle-tema <tema_adi>
-
 ```
 
 ---
@@ -451,11 +505,11 @@ This project is open source and based on Debian. Debian and derivative packages 
 
 * **Project Owner**: Yagız
 * **Repository**: [https://github.com/ODE-CEO/Meles-Os](https://github.com/ODE-CEO/Meles-Os)
-* **Version**: Meles OS 26B40 Titanium (2026.12)
+* **Version**: Meles OS 26S01 Titanium (2026.12)
 
 ---
 
-> ⚠️ **Warning**: `melestestkurulum` can perform real disk partitioning and formatting. Outside the live ISO (on an installed system), it is recommended to run it only in simulation/test mode. Back up your data before use.
+> ⚠️ **Warning**: `meles-kurulum` performs real disk partitioning and formatting when running on a Live ISO. Outside the Live ISO (on an installed system), it runs in safe simulation/test mode. Back up your data before use.
 
 ---
 
@@ -465,9 +519,9 @@ This project is open source and based on Debian. Debian and derivative packages 
 
 # 🦊 Meles OS — Debian Tabanlı Modern Canlı İşletim Sistemi
 
-> **Meles OS 26S01 Titanium** — Debian Bookworm tabanlı, GNOME masaüstü ortamına sahip, 2 GB RAM'li makinelerde bile akıcı çalışacak şekilde optimize edilmiş, Türkiye'ye özel geliştirilmiş bir canlı (live) ISO işletim sistemi projesidir.
+> **Meles OS 26S01 Titanium** — Debian Bookworm tabanlı, derleme sırasında seçilebilen **GNOME**, **KDE Plasma** veya **XFCE** masaüstü ortamına sahip, 2 GB RAM'li makinelerde bile akıcı çalışacak şekilde optimize edilmiş, Türkiye'ye özel geliştirilmiş bir canlı (live) ISO işletim sistemi projesidir.
 
-Meles OS, sadece bir Debian spinsi değil; özelleştirilebilir bir masaüstü deneyimi, kendi kurulum sihirbazı (`melestestkurulum`), Calamares entegrasyonu, "İnce Ayar" özelleştirme merkezi ve bir kurtarma ortamıyla birlikte gelen tam boyutlu bir işletim sistemidir.
+Meles OS, sadece bir Debian spinsi değil; özelleştirilebilir bir masaüstü deneyimi, hem boot menüsünden kiosk modda hem de masaüstünden çalışan birleşik PyQt5 kurulum sihirbazı (`Meles OS Kurulum` / `meles-kurulum`), "İnce Ayar" özelleştirme merkezi, Sürücü Kurma Merkezi, Sistem Onarımı aracı ve bir kurtarma ortamıyla birlikte gelen tam boyutlu bir işletim sistemidir.
 
 ---
 
@@ -475,12 +529,13 @@ Meles OS, sadece bir Debian spinsi değil; özelleştirilebilir bir masaüstü d
 
 Meles OS, kullanıcıya şunları sunmak üzere tasarlanmıştır:
 
-- **Hızlı ve akıcı bir canlı deneyim** — 2 GB RAM'li bilgisayarlarda zram, earlyoom ve sistem servis optimizasyonlarıyla sorunsuz çalışır.
-- **İki farklı kurulum yolu** — Calamares tabanlı resmi kurucu ve masaüstünden çalışan PyQt5 tabanlı `melestestkurulum` sihirbazı.
-- **Meles markalı görsel kimlik** — Özel GRUB/Plymouth ekranları, M logolu temaslar ve dark-mode odaklı arayüz.
-- **Kapsamlı özelleştirme** — "İnce Ayar" (meles_ince_ayar) ile panel, tema, duvar kağıdı, yazı tipi, güç profili ve daha fazlasını tek yerden yönetebilirsiniz.
-- **Mobil entegrasyon** — GSConnect (KDE Connect benzeri) ile telefon bağlantısı.
-- **Yedekleme ve kurtarma** — Timeshift ve Déjà Dup entegrasyonu; GRUB ve ISOLINUX üzerinden erişilebilir 8-li kurtarma menüsü.
+- **Hızlı ve akıcı bir canlı deneyim** — 2 GB RAM'li bilgisayarlarda zram, earlyoom, zswap ve sistem servis optimizasyonlarıyla sorunsuz çalışır.
+- **Üç masaüstü görünümü seçeneği** — `baslat.sh` ile derleme sırasında **GNOME** (Titanium), **KDE Plasma** veya **XFCE** (Modern Meles) seçilebilir.
+- **Birleşik boot ve masaüstü kurucusu (`meles-kurulum`)** — PyQt5 tabanlı kurulum sihirbazı hem boot menüsünden (`2 - Meles OS Kurulum` ile X11 kiosk modunda) hem de masaüstünden (Canlı ISO'da gerçek disk kurulumu, kurulu sistemde güvenli simülasyon modu) çalışır.
+- **Meles markalı görsel kimlik** — Özel GRUB/Plymouth ekranları, M logolu temalar, GDM3/SDDM/LightDM koyu giriş ekranları ve dark-mode odaklı arayüz.
+- **Kapsamlı özelleştirme** — "İnce Ayar" (`meles_ince_ayar`) ile panel, tema, duvar kağıdı, yazı tipi, güç profili ve daha fazlasını tek yerden yönetebilirsiniz.
+- **Mobil entegrasyon** — GNOME'da **GSConnect**, KDE Plasma ve XFCE'de **KDE Connect** ile telefon bağlantısı.
+- **Yedekleme ve kurtarma** — Timeshift ve Déjà Dup entegrasyonu; GRUB ve ISOLINUX üzerinden erişilebilir 8 eylemli kurtarma menüsü ve grafik arayüzlü **Meles Sistem Onarımı**.
 
 ---
 
@@ -488,26 +543,39 @@ Meles OS, kullanıcıya şunları sunmak üzere tasarlanmıştır:
 
 ```
 meles_os_workspace/
-├── baslat.sh                     # ISO derleme ana betiği (live-build)
-├── meleskurulum.sh               # Resmi Calamares tabanlı kurucu
-├── melestestkurulum.sh           # Masaüstü PyQt5 kurulum yükleyici (bootstrap)
-├── melestestkurulum_ui.py        # Test kurulumu PyQt5 arayüzü
-├── melestestkurulum_backend.sh   # Test kurulumu arka plan kurulum motoru
-├── 01_ayarlar_ve_paketler.sh     # live-build paket listesi ve boot parametreleri
-├── 02_kancalar_ve_boot.sh        # Chroot kancaları, Plymouth, gizli protokoller
-├── 03_meles_arayuz_ve_sistem.sh  # Arayüz, GRUB teması, RAM optimizasyonu, logo
-├── 04_meles_uygulamalar_ve_ai.sh # Uygulama kısayolları, masaüstü simgeleri, AI araçları
+├── baslat.sh                     # ISO derleme ana betiği (live-build, GNOME/KDE/XFCE seçimi)
+├── meles_kurulum.sh              # Birleşik kurulum yükleyicisi ve masaüstü kısayolu
+├── meles_kurulum_ui.py           # Birleşik PyQt5 kurulum arayüzü (boot kiosk & masaüstü)
+├── meles_kurulum_backend.sh      # Gerçek disk kurulum motoru (GPT, unsquashfs, GRUB, Plymouth)
+├── 01_ayarlar_ve_paketler.sh     # live-build paket listeleri (GNOME/KDE/XFCE) ve boot parametreleri
+├── 02_kancalar_ve_boot.sh        # Chroot kancaları, GDM3/SDDM/LightDM, kiosk modu, Plymouth, gizli protokoller
+├── 03_meles_arayuz_ve_sistem.sh  # Masaüstü temaları, GRUB teması, RAM optimizasyonu, XFCE sarmalayıcıları, logo
+├── 04_meles_uygulamalar_ve_ai.sh # Uygulama kısayolları, masaüstü simgeleri, sürücü/onarım/güncelleme araçları
 ├── app.sh                        # Uygulama ve enjektör (kısım 1)
+├── app_part2.sh                  # Windows Köprüsü (.exe/.msi), tepsi ve hızlı erişim (kısım 2)
+├── meles_merkez.py               # Meles Merkez (PyQt5 uygulama kümesi)
+├── meles_surucu_merkezi.py       # Meles Sürücü Kurma Merkezi (PyQt5 donanım/sürücü tarayıcı & kurucu)
+├── meles-sistem-araci.sh         # Sürücü ve bellek yönetimi için yetkili arka uç betiği
+├── meles-sistem-onarim.py        # Meles Sistem Onarımı GUI (paket, önyükleme/GRUB, donanım tanılaması)
+├── meles-sistem-onarim.sh        # Sistem onarımı kabuk arka ucu
+├── meles_glass_center.py         # Meles Kontrol Merkezi (cam görünümlü donanım ve kaynak yönetimi)
 ├── gelismis_ayarlar.sh           # Gelişmiş Ayarlar / Kontrol Merkezi (bash)
+├── meles_gorunum_insaa.sh        # Görünüm ve kontrol merkezi aracı (bash/YAD)
 ├── meles_ayarlar_menu.py         # Gelişmiş Ayarlar modern PyQt5 menüsü
+├── guncelleme_merkezi.sh         # Meles Paket Kurma ve Güncelleme Merkezi
+├── meles-hizli-yukleyici.sh      # Meles Paket Merkezi (hızlı APT kurucu)
+├── meles_first_run.py            # Meles Başlangıç Yardımcısı (oyun, ofis, kodlama keşfi)
 ├── meles-kurtarma.sh             # GRUB/ISOLINUX kurtarma menüsü (8 eylem)
-├── meles-post-install.sh         # Kurulum sonrası temizleme ve otomatik giriş
+├── meles-bsod.sh                 # Acil durum (emergency.target) boot tanılama ekranı
+├── meles-post-install.sh         # Kurulum sonrası temizleme ve otomatik giriş yapılandırması
 ├── Meles_Karsilama/
 │   ├── meles_ince_ayar.sh        # İnce Ayar bash motoru (YAD tabanlı)
 │   ├── meles_ince_ayar_ui.py     # İnce Ayar PyQt5 arayüzü
 │   ├── meles_karsilama.sh        # Karşılama merkezi
 │   ├── meles_araclar.sh          # Meles araçları
-│   └── meles_tur.sh              # Meles sistem turu
+│   ├── meles_tur.sh              # Meles sistem turu başlatıcısı
+│   └── meles_tur_ui.py           # Meles sistem turu PyQt5 arayüzü
+├── hurdaya çıkarıldı/            # Eski/kaldırılan betikler (eski meleskurulum.sh dahil)
 ├── meleslogo.png / meleslogo.svg # Meles marka logosu (opaque, beyaz kare sorunu giderildi)
 ├── config/                       # live-build yapılandırması (bootloader, includes.chroot, hooks)
 └── README.md                     # Bu dosya
@@ -517,31 +585,37 @@ meles_os_workspace/
 
 ## 🎯 Temel Özellikler
 
-### 1. İki Kurulum Yöntemi
+### 1. Birleşik Kurulum Sistemi (`Meles OS Kurulum` / `meles-kurulum`)
 
-Meles OS, iki ayrı kurulum akışı sunar:
+Meles OS, önceki `meleskurulum.sh` (Calamares) ve `melestestkurulum` akışlarını kaldırarak tek bir birleşik PyQt5 + Bash kurulum sihirbazı (`meles_kurulum_ui.py` + `meles_kurulum_backend.sh`) sunar:
 
-| Özellik | `meleskurulum` (Calamares) | `melestestkurulum` (PyQt5) |
-|---------|---------------------------|---------------------------|
-| Motor | Calamares (Debian resmi) | Sıfırdan yazılmış PyQt5 + Bash motoru |
-| Çalışma Ortamı | Canlı ISO oturumu | Masaüstü (test/önizleme) ve canlı ISO |
-| Görünüm | Meles-branded QSS + slideshow | Dark-mode, kart tabanlı, adımlı sihirbaz |
-| Sistem Türü | packagechooser (masaüstü, oyun, geliştirici, sunucu, minimal) | Aynı profiller, kart seçimiyle |
-| Yazılım Seçimi | İsteğe bağlı paket grupları | Katalog tabanlı checkbox seçimi |
-| İnce Ayar Entegrasyonu | dconf aktarımı | Meles İnce Ayar ile canlı uygulama |
-| Gerçek Disk Kurumu | Evet | Evet (canlı ISO’da) |
-| Simülasyon Modu | Hayır | Evet (masaüstü test modu) |
+| Özellik | Boot Kiosk Modu (`--boot`) | Masaüstü Modu (`meles-kurulum`) |
+|---------|---------------------------|--------------------------------|
+| Başlatma Noktası | Boot menüsü `2 - Meles OS Kurulum` (`meles_mode=install`) | Masaüstü `Meles OS Kurulum` simgesi veya terminalden `meles-kurulum` |
+| Çalışma Ortamı | Özel X11 kiosk oturumu (`meles-kiosk.service` + `mutter`/`kwin_x11`/`xfwm4`) | Canlı ISO masaüstü veya kurulu masaüstü |
+| Üst Araç Çubuğu | Çevrimiçi durumu, klavye (`tr`/`us`/`de`), çözünürlük (`xrandr`), Wi-Fi, Sürücüler, GParted, Terminal, Masaüstüne Geç, Yeniden Başlat, Kapat, Saat | Standart masaüstü penceresi |
+| Sistem Türü | 5 kart profili: `Masaüstü`, `Oyun İstasyonu`, `Geliştirici`, `Sunucu`, `Minimal` | Aynı 5 profil |
+| Yazılım Seçimi | Katalog tabanlı checkbox seçimi (APT ve Flathub) | Aynı katalog |
+| İnce Ayar Entegrasyonu | `dconf` aktarımı ve sihirbaz içinden `Meles İnce Ayar` açılışı | Canlı uygulama + `dconf` aktarımı |
+| Gerçek Disk Kurumu | Evet (Canlı ISO SquashFS) | Evet (Canlı ISO’da) |
+| Simülasyon Modu | Hayır | Evet (Canlı ISO dışı masaüstü test modu) |
 
-**`melestestkurulum`** boot menüsüne **eklenmez** ve `meleskurulum.sh` dosyası **değiştirilmez**. Tamamen bağımsız, masaüstünden çift tıklayarak çalıştırılabilir.
+### 2. Üç Masaüstü Görünümü (`GNOME`, `KDE Plasma`, `XFCE`)
 
-### 2. Meles Branding & Görünüm
+`sudo ./baslat.sh` çalıştırıldığında (veya `MELES_MASAUSTU=gnome|kde|xfce` ile) seçilebilir:
 
-- **GRUB teması**: Siyah `#0a0a12` arka plan, M logosu, `#38bdf8` (Meles mavisi) vurgular, beyaz/#e2e8f0 yazılar.
+- **GNOME (Titanium)**: GDM3 (X11 zorunlu), Dash-to-Panel, M logolu ArcMenu, Blur-my-Shell, Caffeine, AppIndicator, Adwaita-dark, GSConnect.
+- **KDE Plasma**: Özel `meles` SDDM teması, `MelesDark` renk şeması, Papirus-Dark simgeler, Meles logolu Kickoff başlatıcı, KDE Connect, Plasma Discover.
+- **XFCE (Modern Meles)**: Koyu `lightdm-gtk-greeter` temalı LightDM, `Arc-Dark` + `Papirus-Dark`, koyu alt panel CSS'i, M logolu Whisker Menu, `xfce4-terminal`, `thunar`, `mousepad`, `ristretto`, `xfce4-notifyd`, KDE Connect ve GNOME araç çağrıları için uyumluluk sarmalayıcıları.
+
+### 3. Meles Branding & Görünüm
+
+- **GRUB teması**: Siyah `#0a0a12` arka plan, M logosu, `#38bdf8` (Meles mavisi) vurgular, beyaz/#e2e8f0 yazılar ve kurulum sonrası otomatik `Meles OS Kurtarma Menüsü` girdisi.
 - **Plymouth**: Siyah arka plana M logosu ve dairesel yükleme animasyonu.
-- **Calamares QSS**: Tamamen yeniden yazılmış dark-theme stil dosyası (`stylesheet.qss`).
-- **Logo**: `meleslogo.png` şeffaf/beyaz-kare sorunu giderilmiştir; opaque arkaplan, beyaz M harfi ve mavi kontur.
+- **Giriş Yöneticileri**: GDM3, SDDM ve LightDM için Meles markalı koyu yapılandırmalar.
+- **Logo**: `meleslogo.png` (1024×1024, opak arkaplan) ve `meleslogo.svg` yedeği.
 
-### 3. İnce Ayar Merkezi (`meles_ince_ayar`)
+### 4. İnce Ayar Merkezi (`meles_ince_ayar`)
 
 Diğer dağıtımların sınırlı ayar kutularına alternatif olarak, Meles OS kendi "İnce Ayar" aracına sahiptir:
 
@@ -557,25 +631,30 @@ Diğer dağıtımların sınırlı ayar kutularına alternatif olarak, Meles OS 
 
 Arayüz iki modda çalışır: PyQt5 (varsayılan, kararlı) ve YAD/GTK3 (yedek).
 
-### 4. Gelişmiş Ayarlar (`gelismis_ayarlar.sh` / `meles_ayarlar_menu.py`)
+### 5. Sürücü Merkezi, Sistem Onarımı & Kontrol Merkezleri
 
-Sistem raporu, güncelleme yöneticisi, flatpak güncellemesi ve sistem bilgisi gibi işlevleri içeren kontrol merkezi. PyQt5 modern arayüzle veya bash tabanlı motorla kullanılabilir.
+- **Meles Sürücü Kurma Merkezi (`meles_surucu_merkezi.py`)**: GPU (NVIDIA/AMD/Intel), Wi-Fi/LAN, ses, Bluetooth ve CPU mikro kodunu tarar; aktif çekirdek sürücülerini gösterir ve `meles-sistem-araci.sh` ile tek tıkla kurar.
+- **Meles Sistem Onarımı (`meles-sistem-onarim.py`)**: Bekleyen paket/bağımlılık hatalarını giderir, `initramfs` ve GRUB'u yeniler, donanım/sürücü tanılaması sunar.
+- **Meles Kontrol Merkezi (`meles_glass_center.py`)** ve **Gelişmiş Ayarlar (`gelismis_ayarlar.sh` / `meles_ayarlar_menu.py`)**: Cam görünümlü donanım/kaynak yönetimi, sistem raporu ve görünüm ayarları.
+- **Meles Paket Kurma ve Güncelleme Merkezi (`guncelleme_merkezi.sh`)** ve **Meles Paket Merkezi (`meles-hizli-yukleyici.sh`)**: Uygulama arama, APT/Flatpak yönetimi ve sistem güncellemesi.
 
-### 5. Meles Merkez
+### 6. Meles Merkez
 
-Tüm Meles uygulamalarını tek bir listeden açabileceğiniz uygulama kümesi. Arama ve kategori filtresi destekler; Meles araçları sıralamadaki başta yer alır.
+Tüm Meles uygulamalarını ve kategorize edilmiş yazılımları tek bir listeden açabileceğiniz PyQt5 uygulama kümesi (`meles_merkez.py`). Arama, kategori filtresi (`Oyun`, `Ofis ve Öğrenci`, `Yazılım Geliştirme`, `Başlangıç ve Rehber`, `Sistem ve Güncellemeler`, `Meles Uygulamaları`) ve Başlangıç Yardımcısı kısayolunu destekler.
 
-### 6. Telefon Bağlantısı (GSConnect)
+### 7. Telefon Bağlantısı (GSConnect / KDE Connect)
 
-Meles OS, telefon bağlantısı için sadece **GSConnect** (`gnome-shell-extension-gsconnect`) kullanır. Özel yedekleme yöntemleri kaldırılmıştır; akıcı bir KDE Connect benzeri deneyim sunar.
+- **GNOME**: **GSConnect** (`gnome-shell-extension-gsconnect`) kullanır.
+- **KDE Plasma ve XFCE**: **KDE Connect** (`kdeconnect` / `kdeconnect-app`) kullanır.
+- Tüm masaüstlerinde `/usr/local/bin/meles-telefon` (`Meles_Telefon_Baglantisi.desktop`) üzerinden açılır.
 
-### 7. Yedekleme (Timeshift + Déjà Dup)
+### 8. Yedekleme (Timeshift + Déjà Dup)
 
-Sistem anlık görüntüleri için Timeshift, kişisel dosya yedeklemesi için Déjà Dup entegre edilmiştir. Masaüstü kısayolları ve paketler canlı ISO’da mevcuttur.
+Sistem anlık görüntüleri için Timeshift, kişisel dosya yedeklemesi için Déjà Dup `/usr/local/bin/meles-yedekleme` (`Meles_Yedekleme.desktop`) üzerinden entegre edilmiştir.
 
-### 8. Kurtarma Menüsü (`meles-kurtarma.sh`)
+### 9. Kurtarma Menüsü (`meles-kurtarma.sh`) & Boot Tanılama (`meles-bsod.sh`)
 
-GRUB (`3 - Kurtarma menüsüne git`) ve ISOLINUX (`label recovery`) üzerinden erişilebilir 8 eylemli kurtarma menüsü:
+GRUB (`3 - Kurtarma menusune git` ve kurulu sistemdeki `Meles OS Kurtarma Menüsü`) ile ISOLINUX (`label recovery`) üzerinden erişilebilir 8 eylemli kurtarma menüsü:
 
 1. Dosya sistemi onarımı (fsck)
 2. GRUB önyükleyici onarımı
@@ -586,18 +665,20 @@ GRUB (`3 - Kurtarma menüsüne git`) ve ISOLINUX (`label recovery`) üzerinden e
 7. Terminal’e geç
 8. Yeniden başlat
 
+Ek olarak `meles-bsod.service` (`meles-bsod.sh`), systemd `emergency.target` moduna düştüğünde açılış hatası tanılama ekranı gösterir.
+
 ---
 
 ## 💾 2 GB RAM Optimizasyonu
 
 Meles OS, düşük bellekli makinelerde özellikle dikkatle optimize edilmiştir:
 
-- **zram**: `PERCENT=10` (önceki `%25` değerinden indirildi; agresif takas engellendi).
-- **earlyoom**: `-m 8 -s 5` sınırlarıyla OOM koruması.
+- **zram**: `PERCENT=10`, `ALGO=lz4`, `PRIORITY=100` (agresif takas engellenirken güvenli alan korunur).
+- **earlyoom**: `-r 3600 -m 8 -s 5` sınırlarıyla OOM koruması.
 - **zswap**: `zswap.enabled=1`, `zswap.compressor=lz4`, `zswap.max_pool_percent=20` (canlı önyükleme parametresi).
-- **sysctl**: `vm.swappiness=180`, `vm.vfs_cache_pressure=50`, watermark ayarlarıyla bellek baskısı azaltıldı.
-- **Servis maskeleme**: Tracker, Evolution, GNOME Software gibi ağır arkaplan servisleri devre dışı bırakıldı.
-- **Canlı önyükleme seçenekleri**: `1 - Live Oturum (Standart - 2GB+ RAM)` ve `2 - Live Oturum (RAM'den çalıştır - 4GB+ RAM)` olarak ayrı menü girdileri.
+- **sysctl**: `vm.swappiness=180`, `vm.vfs_cache_pressure=50`, `vm.watermark_boost_factor=15000`, `vm.watermark_scale_factor=125` ayarlarıyla bellek baskısı azaltıldı.
+- **Servis maskeleme**: `tracker-extract-3`, `tracker-miner-fs-3`, `tracker-writeback-3`, `evolution-source-registry`, `evolution-calendar-factory` ve `gnome-software-service.desktop` gibi ağır arkaplan servisleri devre dışı bırakıldı.
+- **Saf Terminal Modu (`Meles_Terminal_Modu.desktop`)**: RAM boşaltmak için `masaustu-kapat` ile grafik arayüzü kapatıp `masaustu-ac` ile geri dönebilirsiniz.
 
 ---
 
@@ -608,19 +689,20 @@ Proje, [live-build](https://wiki.debian.org/DebianLive/) kullanılarak Debian Bo
 ### Gereksinimler
 
 ```bash
-sudo apt install live-build debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin \
-     syslinux isolinux xorriso imagemagick plymouth plymouth-themes
+sudo apt install live-build debootstrap curl wget coreutils imagemagick unzip zip \
+     fonts-dejavu-core syslinux-common squashfs-tools grub-pc-bin grub-efi-amd64-bin \
+     syslinux isolinux xorriso plymouth plymouth-themes
 ```
 
 ### Derleme Adımları
 
-1. Depoyu klonlayın (veya çalışma dizininizi hazırlayın):
+1. Çalışma dizininize geçin:
 
 ```bash
 cd /home/yagiz/meles_os_workspace
 ```
 
-2. Derleme betiğini root olarak çalıştırın:
+2. Derleme betiğini root olarak çalıştırın (istendiğinde `gnome`, `kde` veya `xfce` seçin, ya da `MELES_MASAUSTU=xfce sudo -E ./baslat.sh` ile doğrudan belirtin):
 
 ```bash
 sudo ./baslat.sh
@@ -638,33 +720,30 @@ sudo ./baslat.sh
 
 | Modül | Açıklama |
 |-------|----------|
-| `01_ayarlar_ve_paketler.sh` | Paket listesi, boot parametreleri, GRUB/ISOLINUX splash görselleri |
-| `02_kancalar_ve_boot.sh` | Chroot kancaları, Plymouth teması, gizli protokoller |
-| `03_meles_arayuz_ve_sistem.sh` | Arayüz, GRUB teması, RAM optimizasyonu, logo entegrasyonu |
-| `04_meles_uygulamalar_ve_ai.sh` | Uygulama kısayolları, masaüstü simgeleri, AI araçları |
-| `app.sh` | Uygulama ve enjektör (kısım 1) |
+| `01_ayarlar_ve_paketler.sh` | Masaüstüne göre (`gnome`/`kde`/`xfce`) paket listesi, Flathub kancası, boot parametreleri, GRUB/ISOLINUX splash görselleri |
+| `02_kancalar_ve_boot.sh` | Chroot kancaları, GDM3/SDDM/LightDM otomatik giriş, `meles-kiosk.service`, Plymouth teması, BSOD, gizli protokoller |
+| `03_meles_arayuz_ve_sistem.sh` | Masaüstü görünümü (`gnome`/`kde`/`xfce`), GRUB teması, RAM optimizasyonu, XFCE uyumluluk sarmalayıcıları, logo ve duvar kağıtları |
+| `04_meles_uygulamalar_ve_ai.sh` | Birleşik `meles-kurulum`, sürücü/onarım/güncelleme araçları, masaüstü simgeleri, sudoers ve masaüstü güven kancası |
+| `app.sh` & `app_part2.sh` | Uygulama kümesi, Karşılama merkezi, Windows Köprüsü (`.exe`/`.msi`), sistem bekçisi ve tepsi araçları |
 
 ---
 
-## 🖥️ Kurulum Kullanımı
+## 🖥️ Boot Menüsü ve Kurulum Kullanımı
 
-### Canlı ISO’dan Kurulum (Calamares)
+### Boot Menüsü Seçenekleri (GRUB ve ISOLINUX)
 
-1. ISO’yu USB belleğe yazdırın (ör. `dd` veya Ventoy).
-2. Bilgisayarı USB’den önyükleyin.
-3. GRUB menüsünden **`1 - Live Oturum (Standart - 2GB+ RAM)`** seçeneğini seçin.
-4. Masaüstü açıldığında `Meles OS Kur` simgesine çift tıklayın → Calamares tabanlı kurucu açılır.
-5. Sistem türünü, yazılım gruplarını ve hedef diski seçin.
-6. Kurulum bittiğinde sistemi yeniden başlatın.
+1. **`1 - Live Oturum`** — Standart canlı oturum (`meles_mode=live`, zswap etkin).
+2. **`2 - Meles OS Kurulum`** — Doğrudan X11 kiosk kurulum arayüzü (`meles_mode=install`).
+3. **`3 - Kurtarma menusune git`** — 8 eylemli kurtarma menüsü (`meles_mode=recovery`).
+4. **`4 - Guvenli mod (Live, nomodeset)`** — `nomodeset noapic noacpi` ile Plymouth kapalı güvenli canlı oturum.
+5. **`5 - BIOS / UEFI ayarlarina don`** — UEFI firmware ayarlarına (`fwsetup`) geçer veya BIOS için yeniden başlatır.
 
-### Masaüstü Test Kurulumu (`melestestkurulum`)
+### Boot Menüsünden veya Masaüstünden Kurulum (`Meles OS Kurulum`)
 
-`melestestkurulum` boot menüsünde **yer almaz**. Masaüstünde çalıştırılır:
-
-1. Canlı ISO’da oturum açın.
-2. Masaüstündeki **Meles OS Test Kurulumu** simgesine çift tıklayın (veya terminalden `melestestkurulum` çalıştırın).
-3. PyQt5 sihirbazı açılır: Hoş geldiniz → Sistem Türü → Disk → Kullanıcı → Yazılım → Özelleştirme → Özet → Kurulum → Bitiş.
-4. Gerçek disk kurumu yalnızca **Canlı ISO SquashFS** algılandığında etkinleşir; diğer durumda masaüstü test/simülasyon modunda çalışır.
+1. ISO’yu USB belleğe yazdırın (ör. `dd` veya Ventoy) ve bilgisayarı USB’den önyükleyin.
+2. Boot menüsünden doğrudan **`2 - Meles OS Kurulum`** seçeneğini seçin (üst araç çubuklu tam ekran X11 kiosk kurulumu açılır) **VEYA** **`1 - Live Oturum`** açıp masaüstündeki **Meles OS Kurulum** simgesine çift tıklayın (ya da terminalden `meles-kurulum` çalıştırın).
+3. 9 adımlı PyQt5 sihirbazını izleyin: Hoş Geldiniz → Sistem Türü → Disk Seçimi → Kullanıcı & Bölge → Yazılım Seçimi → Özelleştirme (`Meles İnce Ayar`) → Kurulum Özeti → Kurulum → Tamamlandı.
+4. Gerçek disk kurumu yalnızca **Canlı ISO SquashFS** algılandığında etkinleşir; kurulu sistem üzerinde masaüstü test/simülasyon modunda çalışır.
 
 ---
 
@@ -685,45 +764,48 @@ sudo ./baslat.sh
 
 - Dosya: `meleslogo.png` (1024×1024, opak arkaplan)
 - SVG yedeği: `meleslogo.svg`
-- Kullanım: GRUB, Plymouth, Calabres branding, masaüstü kısayolu ikonları, panel “M” düğmesi.
+- Kullanım: GRUB, Plymouth, SDDM/LightDM, `Meles OS Kurulum` branding, masaüstü kısayolu ikonları, ArcMenu / Kickoff / Whisker Menu düğmesi.
 
 ---
 
 ## 📱 Masaüstü ve Menü Entegrasyonu
 
-Tüm Meles uygulamaları `/usr/share/applications` ve `/etc/skel/{Desktop,Masaüstü}` altına kopyalanır:
+Masaüstüne (`/etc/skel/{Desktop,Masaüstü}`) eklenen kısayollar:
 
 - `Meles_Merkez.desktop` — Meles Merkez (uygulama kümesi)
-- `Meles_OS_Kur.desktop` — Resmi kurucu (Calamares)
-- `Meles_Test_Kurulumu.desktop` — `melestestkurulum` (masaüstü test kurucu)
+- `Meles_OS_Kurulum.desktop` — Birleşik Meles OS Kurulum (`meles-kurulum`, kurulum sonrası sistemden otomatik silinir)
+- `Meles_Yedekleme.desktop` — Timeshift / Déjà Dup
+- `Meles_Telefon_Baglantisi.desktop` — GSConnect (GNOME) / KDE Connect (KDE ve XFCE)
+- `Kisisel_Klasor.desktop` — Kişisel klasör kısayolu
+
+`/usr/share/applications` altına eklenen başlıca uygulamalar:
+
+- `Meles_Surucu_Merkezi.desktop` — Meles Sürücü Kurma Merkezi
+- `Meles_Sistem_Onarim.desktop` — Meles Sistem Onarımı
+- `Meles_Kontrol_Merkezi.desktop` — Meles Kontrol Merkezi (cam arayüz)
+- `Meles_Paket_Guncelleme.desktop` — Meles Paket Kurma ve Güncelleme Merkezi
+- `Meles_Paket_Yukleyici.desktop` — Meles Paket Merkezi
+- `Meles_Ilk_Acilis.desktop` — Meles Başlangıç Yardımcısı
 - `Meles_Gelismis_Ayarlar.desktop` — Gelişmiş Ayarlar
 - `Meles_Karsilama.desktop` — Karşılama Merkezi
-- `Meles_Yedekleme.desktop` — Timeshift / Déjà Dup
-- `Meles_Telefon_Baglantisi.desktop` — GSConnect
-- `Meles_Kurtarma.desktop` — Sistem onarım / kurtarma
-- `Meles_Surucu_Kurucu.desktop` — Sürücü kurucu
-- `Meles_Kontrol_Merkezi.desktop` — Kontrol Merkezi
-
-Boot menüsüne **ek bir giriş eklenmez**; `melestestkurulum` sadece masaüstü kısayolu ve `/usr/share/applications` girdisiyle sunulur.
+- `Meles_Heroic.desktop` / `Meles_Uygulama_Magazasi.desktop` — Uygulama mağazası ve Heroic kısayolları
+- `Meles_Tasking.desktop` / `Meles_Ekran_Alintisi.desktop` / `Meles_Terminal_Modu.desktop` — Masaüstüne uyumlu görev yöneticisi, ekran alıntısı ve saf terminal modu
+- `Firefox.desktop` — Firefox ESR
 
 ---
 
 ## 🔧 Geliştirici Notları
 
-### `melestestkurulum` Backend Akışı
+### `meles_kurulum_backend.sh` Akışı
 
-1. SquashFS görüntüsünü `/run/live/medium/live/filesystem.squashfs` konumundan bulur.
-2. Hedef diski GPT olarak bölümlendirir (BIOS boot + EFI + kök EXT4).
-3. `unsquashfs` ile canlı sistem görüntüsünü hedef diske çıkarır.
-4. `/etc/fstab`, hostname, saat dilimi, klavye ve kullanıcı hesabı yapılandırılır.
-5. dconf tercihleri (İnce Ayar sonucu) yeni sisteme aktarılır.
-6. Seçilen sistem türüne göre ek paketler kurulur (Oyun → Steam/Lutris, Geliştirici → Geany/Git vb.).
-7. Sürücü algılaması yapılır (NVIDIA/AMD/Intel).
-8. GRUB önyükleyici kurulu yapılandırılır ve `update-grub` çalıştırılır.
-
-### Calamares Modülü: `meles-packages`
-
-Calamares’ın `packagechooser` (legacy mod) seçimini okur ve seçilen paket gruplarını hedef sisteme kuran özel bir Python job modülüdür (`/usr/lib/*/calamares/modules/meles-packages/main.py`). İnternet yoksa tek paket hatasıyla kurulum durmaz; atlanır ve devam eder.
+1. SquashFS görüntüsünü `/run/live/medium/live/filesystem.squashfs` konumundan bulur (`/lib/live/mount/medium/live/` ve `/run/live/rootfs/` yedek yollarıyla).
+2. Hedef diski GPT olarak bölümlendirir (2 MiB `bios_grub` + 512 MiB FAT32 `ESP` + kök EXT4).
+3. `unsquashfs` ile canlı sistem görüntüsünü `/mnt/meles_target` hedefine çıkarır.
+4. `/etc/fstab`, hostname, saat dilimi, klavye düzeni, kullanıcı hesabı ile **GDM3**, **SDDM** veya **LightDM** otomatik giriş ayarlarını yapılandırır.
+5. `dconf` tercihlerini (İnce Ayar sonucu) `/etc/dconf/db/local.d/90-meles-installer-tweaks` dosyasına aktarır.
+6. `live-boot` / `live-config` paketlerini temizler; internet varsa seçilen sistem türü ve katalog paketlerini (APT ve Flathub) kurar.
+7. İsteğe bağlı GPU sürücü algılaması (NVIDIA/AMD/Intel) yapar.
+8. `meles-post-install.sh` çalıştırır, `meles-kiosk.service` servisini ve kurulum kısayollarını kapatır/temizler, Plymouth ve `/etc/default/grub` ayarlarını mühürler, GRUB kurar (UEFI/BIOS) ve `update-initramfs` + `update-grub` çalıştırır.
 
 ### İnce Ayar Backend Uygulamaları
 
@@ -748,7 +830,7 @@ Calamares’ın `packagechooser` (legacy mod) seçimini okur ve seçilen paket g
 
 ## 📄 Lisans
 
-Bu proje açık kaynaklıdır ve Debian tabanlıdır. Debian ve derivative paketleri respective lisanslarına tabidir. Meles OS özelleştirmeleri, betikleri ve temaları proje sahibine aittir.
+Bu proje açık kaynaklıdır ve Debian tabanlıdır. Debian ve derivative paketleri kendi lisanslarına tabidir. Meles OS özelleştirmeleri, betikleri ve temaları proje sahibine aittir.
 
 ---
 
@@ -765,14 +847,13 @@ Bu proje açık kaynaklıdır ve Debian tabanlıdır. Debian ve derivative paket
 
 - **Proje Sahibi**: Yagız
 - **Depo**: https://github.com/ODE-CEO/Meles-Os
-- **Sürüm**: Meles OS 26B40 Titanium (2026.12)
+- **Sürüm**: Meles OS 26S01 Titanium (2026.12)
 
 ---
 
-> ⚠️ **Uyarı**: `melestestkurulum` gerçek disk bölümlendirme ve biçimlendirme işlemi yapabilir. Canlı ISO dışında (kurulmuş sistemde) sadece simülasyon/test modunda çalıştırılması önerilir. Kullanmadan önce verilerinizi yedekleyin.
+> ⚠️ **Uyarı**: `meles-kurulum` yalnızca Canlı ISO ortamında gerçek disk bölümlendirme ve biçimlendirme işlemi yapar. Canlı ISO dışında (kurulmuş sistemde) güvenli simülasyon/test modunda çalışır. Kullanmadan önce verilerinizi yedekleyin.
 
 ---
 
 *Meles OS — Güvenli, Hızlı ve Modern Debian Tabanlı İşletim Sistemi.*  
 *Her hakkı saklıdır. 🦊*
-
