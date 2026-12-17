@@ -15,6 +15,19 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 <img width="1365" height="690" alt="Ekran görüntüsü_2026-12-14_18-42-33" src="https://github.com/user-attachments/assets/9cb9fc69-7af9-42a9-9d61-19e8950588df" />
 <img width="1366" height="701" alt="Ekran görüntüsü_2026-12-14_18-43-42" src="https://github.com/user-attachments/assets/09123447-ccec-44af-a252-32556d95e201" />
 <img width="1366" height="698" alt="Ekran görüntüsü_2026-12-14_18-44-04" src="https://github.com/user-attachments/assets/38e17810-e450-4ab6-b23f-197bbad5821a" />
+# Latest Updates
+
+26S01:
+
+> KDE version added. **!!!WARNING!!! DUE TO THE LARGE FILE SIZE, THE KDE VERSIONS ARE NOT IN THE 'RELEASES' SECTION; A SEPARATE LINK IS PROVIDED.** Link: https://archive.org/details/26-s-01-kde
+
+> 'baslat.sh' now includes an option to select the desktop environment (KDE or GNOME).
+
+# Coming Soon
+
+> Xfce version to be added.
+
+> Bugs will be fixed.
 
 # Son Güncellemeler
 
@@ -29,6 +42,80 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 > Xfce sürümü gelicek
 
 > Hatalar düzeltilecek
+
+System Requirements (GNOME):
+Minimum:
+• Processor: 64-bit (x86_64) dual-core processor
+• Memory: 2 GB RAM
+• Storage: 20 GB of free disk space
+• GPU & VRAM: 16 MB or more of video memory, OpenGL 2.1 compatible graphics card
+• Display Resolution: 720p (1280x720) or higher, 24-bit color depth
+• Boot: UEFI or BIOS (Legacy); a signed bootloader may be required if Secure Boot is enabled
+Recommended:
+• Processor: 64-bit (x86_64) quad-core or higher processor
+• Memory: 4 GB or more RAM
+• Storage: 50 GB or larger SSD
+• GPU & VRAM: 128 MB or more of video memory, OpenGL 3.3+ or Vulkan compatible graphics card
+• Display Resolution: 1080p (1920x1080) or higher, 24-bit color depth
+• Network: Internet connection (for system updates, Flatpak repositories, and online features)
+KDE Plasma:
+Minimum:
+• Processor: 64-bit (x86_64) dual-core processor
+• Memory: 2 GB RAM
+• Storage: 25 GB of free disk space
+• GPU & VRAM: 16 MB or more of video memory, OpenGL 2.1 compatible graphics card
+• Display Resolution: 720p (1280x720) or higher, 24-bit color depth
+• Boot: UEFI or BIOS (Legacy); a signed bootloader may be required if Secure Boot is enabled
+Recommended:
+• Processor: 64-bit (x86_64) quad-core or higher processor
+• Memory: 4 GB or more RAM
+• Storage: 50 GB or larger SSD
+• GPU & VRAM: 128 MB or more of video memory, OpenGL 3.3+ or Vulkan compatible graphics card
+• Display Resolution: 1080p (1920x1080) or higher, 24-bit color depth
+• Network: Internet connection (for system updates, Flatpak repositories, and online features)
+Xfce:
+Coming soon!
+
+Sistem gereksinimleri (gnome):
+Minimum:
+İşlemci: 64-bit (x86_64) çift çekirdek işlemci
+Bellek: 2 GB RAM
+Depolama: 20 GB boş disk alanı
+GPU ve VRAM: 16 MB veya daha fazla video belleği, OpenGL 2.1 destekli ekran kartı
+Ekran çözünürlüğü: 720p (1280x720) veya daha yüksek, 24 bit renk derinliği
+Önyükleme: UEFI veya BIOS (Legacy); Secure Boot etkinleştirildiğinde imzalı önyükleyici gerekebilir
+
+Önerilen:
+İşlemci: 64-bit (x86_64) dört çekirdek veya daha yüksek işlemci
+Bellek: 4 GB veya daha fazla RAM
+Depolama: 50 GB veya daha büyük SSD
+GPU ve VRAM: 128 MB veya daha fazla video belleği, OpenGL 3.3+ veya Vulkan destekli ekran kartı
+Ekran çözünürlüğü: 1080p (1920x1080) veya daha yüksek, 24 bit renk derinliği
+Ağ: İnternet bağlantısı (sistem güncellemeleri, Flatpak depoları ve çevrimiçi özellikler için)
+
+Kde Plasma:
+Minimum:
+İşlemci: 64-bit (x86_64) çift çekirdek işlemci
+Bellek: 2 GB RAM
+Depolama: 25 GB boş disk alanı
+GPU ve VRAM: 16 MB veya daha fazla video belleği, OpenGL 2.1 destekli ekran kartı
+Ekran çözünürlüğü: 720p (1280x720) veya daha yüksek, 24 bit renk derinliği
+Önyükleme: UEFI veya BIOS (Legacy); Secure Boot etkinleştirildiğinde imzalı önyükleyici gerekebilir
+
+Önerilen:
+İşlemci: 64-bit (x86_64) dört çekirdek veya daha yüksek işlemci
+Bellek: 4 GB veya daha fazla RAM
+Depolama: 50 GB veya daha büyük SSD
+GPU ve VRAM: 128 MB veya daha fazla video belleği, OpenGL 3.3+ veya Vulkan destekli ekran kartı
+Ekran çözünürlüğü: 1080p (1920x1080) veya daha yüksek, 24 bit renk derinliği
+Ağ: İnternet bağlantısı (sistem güncellemeleri, Flatpak depoları ve çevrimiçi özellikler için)
+
+Xfce:
+Yakında!
+
+Görünümler arasındaki fark: Gnome daha ağır ama moderndir. Kde plasma moderndir güzeldir ayrıca kaynak tüketimi gnomeden azcık daha azdır. Xfce ise klasik görünüm ve düşük kaynak tüketimine sahiptir.
+
+-----------------------------------------------------------------------------
 
 # 🦊 Meles OS — Modern Debian-Based Live Operating System
 
