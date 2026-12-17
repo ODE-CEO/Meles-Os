@@ -48,7 +48,7 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 ### GNOME
 
 #### Minimum
-* **Processor:** 64-bit (x86_64) dual-core processor
+* **Processor:** 64-bit (x86_64) single-core processor
 * **Memory:** 2 GB RAM
 * **Storage:** 20 GB of free disk space
 * **GPU & VRAM:** 16 MB or more of video memory, OpenGL 2.1 compatible graphics card
@@ -56,7 +56,7 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 * **Boot:** UEFI or BIOS (Legacy); a signed bootloader may be required if Secure Boot is enabled
 
 #### Recommended
-* **Processor:** 64-bit (x86_64) quad-core or higher processor
+* **Processor:** 64-bit (x86_64) dual-core or higher processor
 * **Memory:** 4 GB or more RAM
 * **Storage:** 50 GB or larger SSD
 * **GPU & VRAM:** 128 MB or more of video memory, OpenGL 3.3+ or Vulkan compatible graphics card
@@ -68,7 +68,7 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 ### KDE Plasma
 
 #### Minimum
-* **Processor:** 64-bit (x86_64) dual-core processor
+* **Processor:** 64-bit (x86_64) single-core processor
 * **Memory:** 2 GB RAM
 * **Storage:** 25 GB of free disk space
 * **GPU & VRAM:** 16 MB or more of video memory, OpenGL 2.1 compatible graphics card
@@ -76,7 +76,7 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 * **Boot:** UEFI or BIOS (Legacy); a signed bootloader may be required if Secure Boot is enabled
 
 #### Recommended
-* **Processor:** 64-bit (x86_64) quad-core or higher processor
+* **Processor:** 64-bit (x86_64) dual-core or higher processor
 * **Memory:** 4 GB or more RAM
 * **Storage:** 50 GB or larger SSD
 * **GPU & VRAM:** 128 MB or more of video memory, OpenGL 3.3+ or Vulkan compatible graphics card
