@@ -11,7 +11,7 @@ rm -f config/hooks/normal/00-multiarch-wine-gaming.hook.chroot
 MELES_MASAUSTU="${MELES_MASAUSTU:-gnome}"
 
 # Kanca 2: Wayland'i Kapatıp X11 Zorlama (GNOME/GDM3)
-# Kanca 2b: Otomatik oturum açma (GNOME/GDM3 veya KDE/SDDM)
+# Kanca 2b: Otomatik oturum açma (GNOME/GDM3, KDE/SDDM veya XFCE/LightDM)
 if [ "$MELES_MASAUSTU" = "kde" ]; then
     rm -f config/hooks/normal/01-disable-wayland.hook.chroot
     cat << 'HOOKEOF' > config/hooks/normal/01-enable-autologin.hook.chroot
@@ -31,6 +31,33 @@ Numlock=on
 [Theme]
 Current=meles
 SDDM_EOF
+HOOKEOF
+    chmod +x config/hooks/normal/01-enable-autologin.hook.chroot
+elif [ "$MELES_MASAUSTU" = "xfce" ]; then
+    rm -f config/hooks/normal/01-disable-wayland.hook.chroot
+    cat << 'HOOKEOF' > config/hooks/normal/01-enable-autologin.hook.chroot
+#!/bin/sh
+# XFCE için LightDM: otomatik giriş (meles / xfce) ve koyu tema
+mkdir -p /etc/lightdm/lightdm.conf.d
+cat > /etc/lightdm/lightdm.conf.d/10-meles.conf << 'LIGHTDM_EOF'
+[Seat:*]
+autologin-user=meles
+autologin-user-timeout=0
+user-session=xfce
+greeter-session=lightdm-gtk-greeter
+LIGHTDM_EOF
+
+cat > /etc/lightdm/lightdm-gtk-greeter.conf << 'GREETER_EOF'
+[greeter]
+theme-name=Arc-Dark
+icon-theme-name=Papirus-Dark
+font-name=Inter 11
+background=/usr/share/backgrounds/meles/arkaplan5.png
+default-user-image=/usr/share/icons/meleslogo.png
+position=50%,center 50%,center
+indicators=~host;~spacer;~clock;~spacer;~power
+clock-format=%H:%M
+GREETER_EOF
 HOOKEOF
     chmod +x config/hooks/normal/01-enable-autologin.hook.chroot
 else
@@ -88,27 +115,20 @@ chmod +x config/hooks/normal/03-configure-plymouth-env.hook.chroot
 # Kanca 5: Plymouth (Siyah-Beyaz Boot Ekranı)
 cat << 'HOOKEOF' > config/hooks/normal/04-setup-plymouth.hook.chroot
 #!/bin/sh
+mkdir -p /etc/plymouth /etc/initramfs-tools/conf.d
+cat > /etc/plymouth/plymouthd.conf << 'PLYCONF_EOF'
+[Daemon]
+Theme=meles
+ShowDelay=0
+DeviceTimeout=5
+PLYCONF_EOF
+echo "FRAMEBUFFER=y" > /etc/initramfs-tools/conf.d/splash
 plymouth-set-default-theme meles
 update-initramfs -u -k all || true
 HOOKEOF
 chmod +x config/hooks/normal/04-setup-plymouth.hook.chroot
 
-# Kanca 6: Calamares Paket Adımını Koru
-cat << 'HOOKEOF' > config/hooks/normal/05-fix-calamares-purge.hook.chroot
-#!/bin/sh
-if [ -f /etc/calamares/modules/packages.conf ]; then
-    cat > /etc/calamares/modules/packages.conf << 'PACKAGES_EOF'
-backend: apt
-operations:
-  - try_remove:
-    - live-boot
-    - live-config
-    - live-config-systemd
-    - live-tools
-PACKAGES_EOF
-fi
-HOOKEOF
-chmod +x config/hooks/normal/05-fix-calamares-purge.hook.chroot
+rm -f config/hooks/normal/05-fix-calamares-purge.hook.chroot
 
 # Kanca 7: Global Oyun Çevre Değişkenleri
 cat << 'HOOKEOF' > config/hooks/normal/07-gaming-env-vars.hook.chroot
@@ -229,6 +249,8 @@ case "$ACTION" in
    desktop|cancel|"")
        if systemctl list-unit-files --type=service 2>/dev/null | awk '{print $1}' | grep -qx 'sddm.service'; then
            systemctl start sddm.service
+       elif systemctl list-unit-files --type=service 2>/dev/null | awk '{print $1}' | grep -qx 'lightdm.service'; then
+           systemctl start lightdm.service
        else
            systemctl start gdm3.service
        fi
@@ -241,13 +263,14 @@ cat << 'SH_EOF' > config/includes.chroot/usr/local/bin/meles-kiosk.sh
 #!/bin/bash
 export DISPLAY=:0
 export QT_QPA_PLATFORM=xcb
+export QT_XCB_GL_INTEGRATION=none
 if [ -d /usr/share/themes/Adwaita-dark ]; then
     export GTK_THEME="Adwaita-dark"
 elif [ -d /usr/share/themes/Breeze-Dark ]; then
     export GTK_THEME="Breeze-Dark"
 fi
 export QT_STYLE_OVERRIDE="Fusion"
-xsetroot -solid "#080808" -cursor_name left_ptr
+xsetroot -solid "#030508" -cursor_name left_ptr
 
 if command -v mutter >/dev/null 2>&1; then
     dbus-run-session mutter --sm-disable &
@@ -255,21 +278,21 @@ if command -v mutter >/dev/null 2>&1; then
 elif command -v kwin_x11 >/dev/null 2>&1; then
     dbus-run-session kwin_x11 --replace &
     COMPOSITOR_PID=$!
+elif command -v xfwm4 >/dev/null 2>&1; then
+    dbus-run-session xfwm4 --compositor=on &
+    COMPOSITOR_PID=$!
 else
     COMPOSITOR_PID=""
 fi
-python3 /usr/local/bin/meles_install_controls.py &
-CONTROLS_PID=$!
-sleep 2
+sleep 1
 
-if [ -x /usr/local/bin/meleskurulum.sh ]; then
-    /usr/local/bin/meleskurulum.sh
+if [ -x /usr/local/bin/meles-kurulum ]; then
+    /usr/local/bin/meles-kurulum --boot
 else
-    echo "Calamares başlatıcısı bulunamadı." >&2
+    echo "Meles OS Kurulum başlatıcısı bulunamadı." >&2
     exit 1
 fi
 
-kill "$CONTROLS_PID" 2>/dev/null || true
 if [ -n "$COMPOSITOR_PID" ]; then
     kill "$COMPOSITOR_PID" 2>/dev/null || true
 fi
@@ -279,9 +302,7 @@ exit 0
 SH_EOF
 chmod +x config/includes.chroot/usr/local/bin/meles-kiosk.sh
 
-cp "$ASIL_DIZIN/meles_install_controls.py" \
-    config/includes.chroot/usr/local/bin/meles_install_controls.py
-chmod 0755 config/includes.chroot/usr/local/bin/meles_install_controls.py
+rm -f config/includes.chroot/usr/local/bin/meles_install_controls.py
 
 cat << 'INSTALL_UI_EOF' > config/includes.chroot/usr/local/bin/meles-install-ui.sh
 #!/bin/bash
@@ -290,7 +311,7 @@ if ! grep -qw 'boot=live' /proc/cmdline; then
 fi
 
 # Install-mode boots use the dedicated kiosk service, not a second desktop
-# autostart instance of Calamares.
+# autostart instance.
 if grep -qw 'meles_mode=install' /proc/cmdline; then
     exit 0
 fi
@@ -298,7 +319,7 @@ fi
 if [ ! -e /run/live/medium ] && [ ! -e /lib/live/mount/medium ]; then
     exit 0
 fi
-exec /usr/local/bin/meleskurulum.sh
+exec /usr/local/bin/meles-kurulum
 INSTALL_UI_EOF
 chmod +x config/includes.chroot/usr/local/bin/meles-install-ui.sh
 
@@ -327,7 +348,7 @@ chmod +x config/hooks/normal/08-enable-kiosk.hook.chroot
 # ==============================================================================
 # GNOME Animasyonları, Koyu Tema ve Şeffaflık (Blur) Kilidi (GNOME görünümü)
 # ==============================================================================
-if [ "$MELES_MASAUSTU" = "kde" ]; then
+if [ "$MELES_MASAUSTU" != "gnome" ]; then
     rm -f config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-animations.gschema.override \
           config/hooks/normal/06-compile-animations.hook.chroot
 else

@@ -71,7 +71,7 @@ convert -size 960x48 xc:'#262626' -stroke '#ffffff' -strokewidth 1 \
 # ==============================================================================
 # SAĞ ALTTAN ANİMASYONLU BİLDİRİM MOTORU (GNOME EXTENSION - GNOME GÖRÜNÜMÜ)
 # ==============================================================================
-if [ "$MELES_MASAUSTU" = "kde" ]; then
+if [ "$MELES_MASAUSTU" != "gnome" ]; then
     rm -rf config/includes.chroot/usr/share/gnome-shell/extensions/meles-notifications@melesos \
            config/includes.chroot/usr/share/gnome-shell/extensions/meles-resource-glass@melesos
 else
@@ -381,6 +381,46 @@ SDDMTHEME_EOF
     sed -i 's/^Name=.*/Name=Meles OS/' /usr/share/sddm/themes/meles/metadata.desktop 2>/dev/null || true
     ln -sf /usr/share/sddm/themes/meles /usr/share/sddm/themes/Meles 2>/dev/null || true
 fi
+
+# KDE Plasma baslat menusu (Kickoff) icin Meles M logosu simge temasi muhrü
+LOGO_SVG="/usr/share/icons/meleslogo.svg"
+LOGO_PNG="/usr/share/icons/meleslogo.png"
+if [ -f "$LOGO_SVG" ] || [ -f "$LOGO_PNG" ]; then
+    mkdir -p /usr/share/icons/hicolor/scalable/places /usr/share/icons/hicolor/128x128/places
+    [ -f "$LOGO_SVG" ] && cp "$LOGO_SVG" /usr/share/icons/hicolor/scalable/places/meles-start-here.svg
+    [ -f "$LOGO_PNG" ] && cp "$LOGO_PNG" /usr/share/icons/hicolor/128x128/places/meles-start-here.png
+    for theme_dir in /usr/share/icons/Papirus-Dark /usr/share/icons/Papirus /usr/share/icons/breeze-dark /usr/share/icons/breeze /usr/share/icons/hicolor; do
+        [ -d "$theme_dir" ] || continue
+        find "$theme_dir" \( -name 'start-here-kde*' -o -name 'start-here-symbolic*' -o -name 'start-here.svg' -o -name 'start-here.png' \) 2>/dev/null | while read -r target_icon; do
+            case "$target_icon" in
+                *.svg) [ -f "$LOGO_SVG" ] && cp -f "$LOGO_SVG" "$target_icon" 2>/dev/null || true ;;
+                *.png) [ -f "$LOGO_PNG" ] && cp -f "$LOGO_PNG" "$target_icon" 2>/dev/null || true ;;
+            esac
+        done
+        gtk-update-icon-cache -f -t "$theme_dir" 2>/dev/null || true
+    done
+fi
+HOOKEOF
+chmod +x config/hooks/normal/08-install-ui-deps.hook.chroot
+elif [ "$MELES_MASAUSTU" = "xfce" ]; then
+cat << 'HOOKEOF' > config/hooks/normal/08-install-ui-deps.hook.chroot
+#!/bin/sh
+echo "[HOOK] Meles Modern XFCE arayuzu ve tema paketleri hazirlaniyor..."
+apt-get update -qq || true
+apt-get install -y arc-theme xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin xfce4-notifyd papirus-icon-theme yad jq wmctrl xdotool network-manager-gnome dconf-cli unzip wget fonts-inter fonts-jetbrains-mono || true
+
+mkdir -p /etc/lightdm/lightdm.conf.d
+cat > /etc/lightdm/lightdm-gtk-greeter.conf << 'GREETER_EOF'
+[greeter]
+theme-name=Arc-Dark
+icon-theme-name=Papirus-Dark
+font-name=Inter 11
+background=/usr/share/backgrounds/meles/arkaplan5.png
+default-user-image=/usr/share/icons/meleslogo.png
+position=50%,center 50%,center
+indicators=~host;~spacer;~clock;~spacer;~power
+clock-format=%H:%M
+GREETER_EOF
 HOOKEOF
 chmod +x config/hooks/normal/08-install-ui-deps.hook.chroot
 else
@@ -430,7 +470,7 @@ chmod +x config/hooks/normal/09-ram-optimization.hook.chroot
 # ==============================================================================
 # GNOME ŞEMA MÜHÜRLERİ (ARCMENU, DASH-TO-PANEL, SİSTEM KÖKÜ) - GNOME GÖRÜNÜMÜ
 # ==============================================================================
-if [ "$MELES_MASAUSTU" = "kde" ]; then
+if [ "$MELES_MASAUSTU" != "gnome" ]; then
     rm -f config/includes.chroot/usr/share/glib-2.0/schemas/97-meles-arcmenu.gschema.override \
           config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-dash-to-panel.gschema.override \
           config/includes.chroot/usr/share/glib-2.0/schemas/99-meles-os.gschema.override
@@ -550,9 +590,9 @@ GSCHEMAEOF
 fi
 
 # ==============================================================================
-# KLASİK GTK AYARLARI - GNOME GÖRÜNÜMÜ (KDE'de Breeze-Dark/Papirus kullanılır)
+# KLASİK GTK AYARLARI - GNOME GÖRÜNÜMÜ (KDE ve XFCE kendi ayarlarını kullanır)
 # ==============================================================================
-if [ "$MELES_MASAUSTU" != "kde" ]; then
+if [ "$MELES_MASAUSTU" = "gnome" ]; then
 cat << 'GTKEOF' > config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini
 [Settings]
 gtk-theme-name=Adwaita-dark
@@ -814,6 +854,23 @@ if command -v kwriteconfig5 >/dev/null 2>&1; then
     kwriteconfig5 --file kdeglobals --group General --key ColorScheme MelesDark >/dev/null 2>&1 || true
     kwriteconfig5 --file plasmarc --group Theme --key name breeze-dark >/dev/null 2>&1 || true
 fi
+
+# Başlat menüsü (Kickoff / Kicker) logosunu Meles M logosu yap
+MELES_START_ICON="/usr/share/icons/meleslogo.svg"
+[ -f "$MELES_START_ICON" ] || MELES_START_ICON="/usr/share/icons/meleslogo.png"
+if [ -f "$MELES_START_ICON" ]; then
+    PLASMA_JS="var p=panels();for(var i=0;i<p.length;i++){var w=p[i].widgets();for(var j=0;j<w.length;j++){if(w[j].type=='org.kde.plasma.kickoff'||w[j].type=='org.kde.plasma.kicker'||w[j].type=='org.kde.plasma.kickerdash'){w[j].currentConfigGroup=['General'];w[j].writeConfig('icon','$MELES_START_ICON');}}}"
+    for _deneme in 1 2 3 4 5 6 7 8; do
+        if command -v qdbus >/dev/null 2>&1 && qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$PLASMA_JS" >/dev/null 2>&1; then
+            break
+        elif command -v qdbus-qt5 >/dev/null 2>&1 && qdbus-qt5 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$PLASMA_JS" >/dev/null 2>&1; then
+            break
+        elif command -v gdbus >/dev/null 2>&1 && gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript "$PLASMA_JS" >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+    done
+fi
 touch "$FLAG"
 exit 0
 KDEILK_EOF
@@ -884,14 +941,311 @@ NoDisplay=true
 OnlyShowIn=KDE;
 X-GNOME-Autostart-enabled=true
 KDEAUTO_EOF
-else
-    # Önceki bir KDE derlemesinden kalan dosyalar GNOME derlemesine sızmasın.
+elif [ "$MELES_MASAUSTU" = "xfce" ]; then
+    # KDE artıklarını temizle
     rm -f \
         config/includes.chroot/etc/skel/.config/kdeglobals \
         config/includes.chroot/etc/xdg/kdeglobals \
         config/includes.chroot/etc/skel/.config/plasmarc \
         config/includes.chroot/usr/local/bin/meles-kde-ilk-ayar.sh \
-        config/includes.chroot/etc/xdg/autostart/meles-kde-ilk-ayar.desktop \
+        config/includes.chroot/etc/xdg/autostart/meles-kde-ilk-ayar.desktop
+
+    mkdir -p config/includes.chroot/etc/skel/.config/gtk-3.0
+    mkdir -p config/includes.chroot/etc/skel/.config/gtk-4.0
+    mkdir -p config/includes.chroot/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml
+    mkdir -p config/includes.chroot/etc/skel/.config/xfce4/panel
+    mkdir -p config/includes.chroot/etc/skel/.config/xfce4/terminal
+
+    cat << 'GTKEOF' > config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini
+[Settings]
+gtk-theme-name=Arc-Dark
+gtk-application-prefer-dark-theme=1
+gtk-icon-theme-name=Papirus-Dark
+gtk-cursor-theme-name=Adwaita
+gtk-font-name=Inter 10
+GTKEOF
+    cp config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini \
+       config/includes.chroot/etc/skel/.config/gtk-4.0/settings.ini
+
+    # Modern Koyu XFCE Panel & Whisker CSS
+    cat << 'XFCECSSEOF' > config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css
+.xfce4-panel {
+    background-color: rgba(11, 16, 27, 0.94);
+    color: #e2e8f0;
+    border-top: 1px solid #1e293b;
+}
+
+.xfce4-panel button,
+.xfce4-panel label,
+.xfce4-panel clock {
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    color: #e2e8f0;
+    font-weight: 600;
+}
+
+.xfce4-panel button:hover {
+    background-color: rgba(56, 189, 248, 0.16);
+    color: #ffffff;
+}
+
+.xfce4-panel tasklist button {
+    margin: 3px 2px;
+    padding: 0 10px;
+    border-radius: 8px;
+}
+
+.xfce4-panel tasklist button:checked,
+.xfce4-panel tasklist button:active {
+    background-color: rgba(56, 189, 248, 0.22);
+    border-bottom: 2px solid #38bdf8;
+    color: #ffffff;
+}
+
+.xfce4-panel #whiskermenu-button {
+    padding: 2px 10px;
+    margin: 3px 4px;
+    border-radius: 9px;
+}
+
+.xfce4-panel #whiskermenu-button:hover {
+    background-color: rgba(56, 189, 248, 0.24);
+}
+XFCECSSEOF
+
+    cat << 'XSET_EOF' > config/includes.chroot/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xsettings" version="1.0">
+  <property name="Net" type="empty">
+    <property name="ThemeName" type="string" value="Arc-Dark"/>
+    <property name="IconThemeName" type="string" value="Papirus-Dark"/>
+    <property name="CursorThemeName" type="string" value="Adwaita"/>
+  </property>
+  <property name="Xft" type="empty">
+    <property name="DPI" type="int" value="-1"/>
+    <property name="Antialias" type="int" value="1"/>
+    <property name="Hinting" type="int" value="1"/>
+    <property name="HintStyle" type="string" value="hintslight"/>
+    <property name="RGBA" type="string" value="rgb"/>
+  </property>
+  <property name="Gtk" type="empty">
+    <property name="FontName" type="string" value="Inter 10"/>
+    <property name="MonospaceFontName" type="string" value="JetBrains Mono 10"/>
+    <property name="CursorThemeName" type="string" value="Adwaita"/>
+  </property>
+</channel>
+XSET_EOF
+
+    cat << 'XFWM_EOF' > config/includes.chroot/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfwm4" version="1.0">
+  <property name="general" type="empty">
+    <property name="theme" type="string" value="Arc-Dark"/>
+    <property name="title_font" type="string" value="Inter Bold 10"/>
+    <property name="button_layout" type="string" value="O|HMC"/>
+    <property name="use_compositing" type="bool" value="true"/>
+    <property name="frame_opacity" type="int" value="100"/>
+    <property name="show_frame_shadow" type="bool" value="true"/>
+    <property name="show_popup_shadow" type="bool" value="true"/>
+    <property name="snap_to_border" type="bool" value="true"/>
+    <property name="snap_to_windows" type="bool" value="true"/>
+    <property name="tile_on_move" type="bool" value="true"/>
+    <property name="placement_mode" type="string" value="center"/>
+    <property name="workspace_count" type="int" value="2"/>
+  </property>
+</channel>
+XFWM_EOF
+
+    cat << 'XPANEL_EOF' > config/includes.chroot/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-panel" version="1.0">
+  <property name="configver" type="int" value="2"/>
+  <property name="panels" type="array">
+    <value type="int" value="1"/>
+    <property name="panel-1" type="empty">
+      <property name="position" type="string" value="p=10;x=0;y=0"/>
+      <property name="length" type="uint" value="100"/>
+      <property name="position-locked" type="bool" value="true"/>
+      <property name="size" type="uint" value="42"/>
+      <property name="background-style" type="uint" value="1"/>
+      <property name="background-rgba" type="array">
+        <value type="double" value="0.043"/>
+        <value type="double" value="0.063"/>
+        <value type="double" value="0.106"/>
+        <value type="double" value="0.94"/>
+      </property>
+      <property name="plugin-ids" type="array">
+        <value type="int" value="1"/>
+        <value type="int" value="2"/>
+        <value type="int" value="3"/>
+        <value type="int" value="4"/>
+        <value type="int" value="5"/>
+        <value type="int" value="6"/>
+        <value type="int" value="7"/>
+        <value type="int" value="8"/>
+      </property>
+    </property>
+  </property>
+  <property name="plugins" type="empty">
+    <property name="plugin-1" type="string" value="whiskermenu"/>
+    <property name="plugin-2" type="string" value="tasklist">
+      <property name="grouping" type="uint" value="1"/>
+      <property name="flat-buttons" type="bool" value="true"/>
+      <property name="show-labels" type="bool" value="true"/>
+      <property name="show-handle" type="bool" value="false"/>
+      <property name="sort-order" type="uint" value="4"/>
+    </property>
+    <property name="plugin-3" type="string" value="separator">
+      <property name="expand" type="bool" value="true"/>
+      <property name="style" type="uint" value="0"/>
+    </property>
+    <property name="plugin-4" type="string" value="pulseaudio">
+      <property name="enable-keyboard-shortcuts" type="bool" value="true"/>
+    </property>
+    <property name="plugin-5" type="string" value="power-manager-plugin"/>
+    <property name="plugin-6" type="string" value="systray">
+      <property name="square-icons" type="bool" value="true"/>
+      <property name="icon-size" type="uint" value="20"/>
+    </property>
+    <property name="plugin-7" type="string" value="notification-plugin"/>
+    <property name="plugin-8" type="string" value="clock">
+      <property name="digital-format" type="string" value="%H:%M&#10;%d.%m.%Y"/>
+      <property name="mode" type="uint" value="2"/>
+    </property>
+  </property>
+</channel>
+XPANEL_EOF
+
+    cat << 'WHISKER_EOF' > config/includes.chroot/etc/skel/.config/xfce4/panel/whiskermenu-1.rc
+button-icon=/usr/share/icons/meleslogo.png
+button-single-row=true
+show-button-title=false
+show-button-icon=true
+launcher-show-name=true
+launcher-show-description=true
+launcher-icon-size=2
+category-icon-size=1
+view-mode=1
+position-search-alternate=true
+position-commands-alternate=true
+position-categories-alternate=true
+menu-width=520
+menu-height=560
+menu-opacity=95
+favorites=xfce4-terminal.desktop,thunar.desktop,firefox-esr.desktop,Meles_Merkez.desktop,Meles_Surucu_Merkezi.desktop
+WHISKER_EOF
+
+    cat << 'XTERM_EOF' > config/includes.chroot/etc/skel/.config/xfce4/terminal/terminalrc
+[Configuration]
+BackgroundMode=TERMINAL_BACKGROUND_TRANSPARENT
+BackgroundDarkness=0.92
+ColorBackground=#05070c
+ColorForeground=#e2e8f0
+ColorCursor=#38bdf8
+FontName=JetBrains Mono 11
+MiscMenubarDefault=FALSE
+MiscBordersDefault=TRUE
+MiscCursorShape=TERMINAL_CURSOR_SHAPE_IBEAM
+ScrollingLines=5000
+XTERM_EOF
+
+    cat << 'XNOTIFY_EOF' > config/includes.chroot/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-notifyd.xml
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-notifyd" version="1.0">
+  <property name="notify-location" type="uint" value="3"/>
+  <property name="theme" type="string" value="Smoke"/>
+  <property name="expire-timeout" type="int" value="4"/>
+  <property name="initial-opacity" type="double" value="0.92"/>
+</channel>
+XNOTIFY_EOF
+
+    cat << 'XFCEILK_EOF' > config/includes.chroot/usr/local/bin/meles-xfce-ilk-ayar.sh
+#!/bin/bash
+# İlk XFCE oturumunda tüm bağlı ekranlara Meles duvar kağıdı ve modern tema ayarlarını uygular.
+FLAG="$HOME/.config/meles-xfce-ilk-ayar.done"
+[ -e "$FLAG" ] && exit 0
+mkdir -p "$HOME/.config"
+
+sleep 1
+if command -v xfconf-query >/dev/null 2>&1; then
+    xfconf-query -c xsettings -p /Net/ThemeName -s "Arc-Dark" 2>/dev/null || true
+    xfconf-query -c xsettings -p /Net/IconThemeName -s "Papirus-Dark" 2>/dev/null || true
+    xfconf-query -c xfwm4 -p /general/theme -s "Arc-Dark" 2>/dev/null || true
+    xfconf-query -c xfwm4 -p /general/use_compositing -s true 2>/dev/null || true
+
+    WP="/usr/share/backgrounds/meles/arkaplan5.png"
+    if [ -f "$WP" ]; then
+        for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$' || true); do
+            xfconf-query -c xfce4-desktop -p "$prop" -s "$WP" 2>/dev/null || true
+        done
+        for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'image-style$' || true); do
+            xfconf-query -c xfce4-desktop -p "$prop" -s 5 2>/dev/null || true
+        done
+        # Bağlı ekran çıktıları için doğrudan varsayılan yolları da ayarla
+        if command -v xrandr >/dev/null 2>&1; then
+            for out in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
+                xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${out}/workspace0/last-image" -n -t string -s "$WP" 2>/dev/null || true
+                xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${out}/workspace0/image-style" -n -t int -s 5 2>/dev/null || true
+            done
+        fi
+    fi
+fi
+touch "$FLAG"
+exit 0
+XFCEILK_EOF
+    chmod 0755 config/includes.chroot/usr/local/bin/meles-xfce-ilk-ayar.sh
+
+    cat << 'XFCEAUTO_EOF' > config/includes.chroot/etc/xdg/autostart/meles-xfce-ilk-ayar.desktop
+[Desktop Entry]
+Type=Application
+Name=Meles XFCE Görünüm Ayarı
+Comment=İlk açılışta Meles modern XFCE duvar kağıdını ve temasını uygular
+Exec=/usr/local/bin/meles-xfce-ilk-ayar.sh
+Hidden=false
+NoDisplay=true
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true
+XFCEAUTO_EOF
+
+    # XFCE uyumluluk katmanı: Meles araçlarındaki GNOME uygulama çağrılarını XFCE'ye yönlendirir.
+    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-terminal
+#!/bin/bash
+args=()
+for arg in "$@"; do
+    case "$arg" in
+        --) args+=("-e") ;;
+        --working-directory=*) args+=("--working-directory=${arg#*=}") ;;
+        *) args+=("$arg") ;;
+    esac
+done
+exec xfce4-terminal "${args[@]}"
+XFCEWRAP_EOF
+    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-system-monitor
+#!/bin/bash
+exec xfce4-taskmanager "$@"
+XFCEWRAP_EOF
+    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-software
+#!/bin/bash
+exec /usr/local/bin/meles-guncelleme-merkezi "$@"
+XFCEWRAP_EOF
+    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-screenshot
+#!/bin/bash
+exec xfce4-screenshooter -r "$@"
+XFCEWRAP_EOF
+    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/gedit
+#!/bin/bash
+exec mousepad "$@"
+XFCEWRAP_EOF
+    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/eog
+#!/bin/bash
+exec ristretto "$@"
+XFCEWRAP_EOF
+    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/nautilus
+#!/bin/bash
+exec thunar "$@"
+XFCEWRAP_EOF
+    chmod 0755 \
         config/includes.chroot/usr/local/bin/gnome-terminal \
         config/includes.chroot/usr/local/bin/gnome-system-monitor \
         config/includes.chroot/usr/local/bin/gnome-software \
@@ -899,12 +1253,30 @@ else
         config/includes.chroot/usr/local/bin/gedit \
         config/includes.chroot/usr/local/bin/eog \
         config/includes.chroot/usr/local/bin/nautilus
+else
+    # Önceki bir KDE veya XFCE derlemesinden kalan dosyalar GNOME derlemesine sızmasın.
+    rm -f \
+        config/includes.chroot/etc/skel/.config/kdeglobals \
+        config/includes.chroot/etc/xdg/kdeglobals \
+        config/includes.chroot/etc/skel/.config/plasmarc \
+        config/includes.chroot/usr/local/bin/meles-kde-ilk-ayar.sh \
+        config/includes.chroot/etc/xdg/autostart/meles-kde-ilk-ayar.desktop \
+        config/includes.chroot/usr/local/bin/meles-xfce-ilk-ayar.sh \
+        config/includes.chroot/etc/xdg/autostart/meles-xfce-ilk-ayar.desktop \
+        config/includes.chroot/usr/local/bin/gnome-terminal \
+        config/includes.chroot/usr/local/bin/gnome-system-monitor \
+        config/includes.chroot/usr/local/bin/gnome-software \
+        config/includes.chroot/usr/local/bin/gnome-screenshot \
+        config/includes.chroot/usr/local/bin/gedit \
+        config/includes.chroot/usr/local/bin/eog \
+        config/includes.chroot/usr/local/bin/nautilus
+    rm -rf config/includes.chroot/etc/skel/.config/xfce4
 fi
 
 # ==============================================================================
 # GNOME SHELL VE MASAÜSTÜ ARAYÜZÜ TAM KARELEŞTİRME - GNOME GÖRÜNÜMÜ
 # ==============================================================================
-if [ "$MELES_MASAUSTU" = "kde" ]; then
+if [ "$MELES_MASAUSTU" != "gnome" ]; then
     rm -f config/includes.chroot/usr/share/gnome-shell/theme/gnome-shell.css
 else
 cat << 'SHELLCSSEOF' >> config/includes.chroot/usr/share/gnome-shell/theme/gnome-shell.css
@@ -950,7 +1322,7 @@ fi
 # ==============================================================================
 # TERMİNAL ZİFİRİ SİYAH DCONF SİSTEM PROFİLİ - GNOME GÖRÜNÜMÜ
 # ==============================================================================
-if [ "$MELES_MASAUSTU" = "kde" ]; then
+if [ "$MELES_MASAUSTU" != "gnome" ]; then
     rm -f config/includes.chroot/etc/dconf/profile/user \
           config/includes.chroot/etc/dconf/db/local.d/01-terminal
 else
@@ -986,7 +1358,7 @@ rm -f config/includes.chroot/etc/xdg/autostart/meles-theme-lock.desktop
 # ==============================================================================
 # TÜM PAKETLERDEN SONRA ÇALIŞAN FİNAL DERLEME KANCASI (99) - GNOME GÖRÜNÜMÜ
 # ==============================================================================
-if [ "$MELES_MASAUSTU" = "kde" ]; then
+if [ "$MELES_MASAUSTU" != "gnome" ]; then
     rm -f config/hooks/normal/99-finalize-meles-schemas.hook.chroot
 else
 cat << 'HOOKEOF' > config/hooks/normal/99-finalize-meles-schemas.hook.chroot
@@ -1011,7 +1383,7 @@ rm -f /usr/share/gnome-background-properties/adwaita*.xml 2>/dev/null || true
 HOOKEOF
 chmod +x config/hooks/normal/12-remove-debian-wallpapers.hook.chroot
 
-if [ "$MELES_MASAUSTU" = "kde" ]; then
+if [ "$MELES_MASAUSTU" != "gnome" ]; then
     rm -f config/includes.chroot/usr/share/gnome-background-properties/meles-wallpapers.xml
 else
 cat << 'XMLEOF' > config/includes.chroot/usr/share/gnome-background-properties/meles-wallpapers.xml
@@ -1068,22 +1440,31 @@ if [ -f /etc/os-release ]; then
     cp /etc/os-release /usr/lib/os-release 2>/dev/null || true
 fi
 
-if [ -f /etc/default/grub ]; then
-    sed -i \
-        -e 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Meles OS"/' \
-        -e '/^GRUB_BACKGROUND=/d' \
-        -e '/^GRUB_THEME=/d' \
-        -e '/^GRUB_TIMEOUT_STYLE=/d' \
-        -e '/^GRUB_TIMEOUT=/d' \
-        -e '/^GRUB_CMDLINE_LINUX_DEFAULT=/d' \
-        /etc/default/grub
-    cat >> /etc/default/grub << 'GRUB_INSTALL_EOF'
+mkdir -p /etc/default
+touch /etc/default/grub
+sed -i \
+    -e '/^GRUB_DEFAULT=/d' \
+    -e '/^GRUB_DISTRIBUTOR=/d' \
+    -e '/^GRUB_BACKGROUND=/d' \
+    -e '/^GRUB_THEME=/d' \
+    -e '/^GRUB_TIMEOUT_STYLE=/d' \
+    -e '/^GRUB_TIMEOUT=/d' \
+    -e '/^GRUB_GFXMODE=/d' \
+    -e '/^GRUB_GFXPAYLOAD_LINUX=/d' \
+    -e '/^GRUB_CMDLINE_LINUX_DEFAULT=/d' \
+    -e '/^GRUB_CMDLINE_LINUX=/d' \
+    /etc/default/grub
+cat >> /etc/default/grub << 'GRUB_INSTALL_EOF'
+GRUB_DEFAULT=0
+GRUB_DISTRIBUTOR="Meles OS"
 GRUB_THEME="/usr/share/grub/themes/meles/theme.txt"
 GRUB_TIMEOUT_STYLE=menu
 GRUB_TIMEOUT=10
+GRUB_GFXMODE=auto
+GRUB_GFXPAYLOAD_LINUX=keep
 GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0"
+GRUB_CMDLINE_LINUX=""
 GRUB_INSTALL_EOF
-fi
 
 rm -f /usr/share/images/desktop-base/desktop-grub.png 2>/dev/null || true
 rm -f /usr/share/desktop-base/active-theme/login/background 2>/dev/null || true
@@ -1171,6 +1552,10 @@ for WP in arkaplan4.png converted_arkaplan1.png converted_arkaplan2.png converte
 done
 rm -f config/includes.chroot/usr/local/bin/melesbrowser.py
 
+if [ -f "$WORKSPACE_DIR/meleslogo.svg" ]; then
+    cp "$WORKSPACE_DIR/meleslogo.svg" "config/includes.chroot/usr/share/icons/meleslogo.svg"
+fi
+
 if [ -f "$WORKSPACE_DIR/meleslogo.png" ]; then
     cp "$WORKSPACE_DIR/meleslogo.png" "config/includes.chroot/usr/share/icons/meleslogo.png"
     cp "$WORKSPACE_DIR/meleslogo.png" "config/includes.chroot/etc/skel/.face"
@@ -1199,8 +1584,11 @@ if [ -d "$WORKSPACE_DIR/meles_gorunum" ]; then
 fi
 
 # Çalışma alanındaki en taze sistem dosyalarını kopyalama
-FILES=("meles-hizli-yukleyici.sh" "meleskurulum.sh" "birlesmis_kurulum.sh" "birlesik_kurulum.sh" "meles_gorunum_insaa.sh")
-rm -f config/includes.chroot/usr/local/bin/meles-oyun-modu.sh
+FILES=("meles-hizli-yukleyici.sh" "meles_gorunum_insaa.sh")
+rm -f config/includes.chroot/usr/local/bin/meles-oyun-modu.sh \
+      config/includes.chroot/usr/local/bin/meleskurulum.sh \
+      config/includes.chroot/usr/local/bin/birlesmis_kurulum.sh \
+      config/includes.chroot/usr/local/bin/birlesik_kurulum.sh
 for FILE in "${FILES[@]}"; do
     if [ -f "$WORKSPACE_DIR/$FILE" ]; then
         cp "$WORKSPACE_DIR/$FILE" "config/includes.chroot/usr/local/bin/$FILE"
@@ -1208,11 +1596,6 @@ for FILE in "${FILES[@]}"; do
         echo ">>> $FILE workspace'ten başarıyla çekildi ve sisteme işlendi!"
     fi
 done
-
-if [ -f "$WORKSPACE_DIR/birlesik_kurulum.sh" ] && [ ! -f "$WORKSPACE_DIR/birlesmis_kurulum.sh" ]; then
-    cp "$WORKSPACE_DIR/birlesik_kurulum.sh" "config/includes.chroot/usr/local/bin/birlesmis_kurulum.sh"
-    chmod +x "config/includes.chroot/usr/local/bin/birlesmis_kurulum.sh"
-fi
 
 # ==============================================================================
 # GİZLİ TERMİNAL KOMUTLARI VE EASTER EGGS (-j scp173 dahil)

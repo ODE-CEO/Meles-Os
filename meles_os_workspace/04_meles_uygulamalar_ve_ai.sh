@@ -22,8 +22,7 @@ mkdir -p config/includes.chroot/usr/share/applications
 mkdir -p config/includes.chroot/etc/sudoers.d
 rm -f config/includes.chroot/etc/sudoers.d/meles-nopasswd 2>/dev/null || true
 cat << 'SUDOEOF' > config/includes.chroot/etc/sudoers.d/meles-nopasswd
-meles ALL=(root) NOPASSWD: /usr/local/bin/meleskurulum.sh
-meles ALL=(root) NOPASSWD: /usr/local/share/meles_test_kurulum/melestestkurulum_backend.sh
+meles ALL=(root) NOPASSWD: /usr/local/share/meles_kurulum/meles_kurulum_backend.sh
 SUDOEOF
 chmod 0440 config/includes.chroot/etc/sudoers.d/meles-nopasswd
 
@@ -36,7 +35,7 @@ else
 fi
 chmod +x config/includes.chroot/usr/local/bin/meles-hizli-yukleyici.sh
 
-for ARAc in meles_glass_center.py meles-sistem-araci.sh meles_merkez.py meles_first_run.py meles-sistem-onarim.py meles-post-install.sh; do
+for ARAc in meles_glass_center.py meles_surucu_merkezi.py meles-sistem-araci.sh meles_merkez.py meles_first_run.py meles-sistem-onarim.py meles-post-install.sh; do
     if [ ! -f "$KAYNAK_DIZIN/$ARAc" ]; then
         echo "Meles Kontrol Merkezi kaynağı bulunamadı: $ARAc" >&2
         exit 1
@@ -44,6 +43,15 @@ for ARAc in meles_glass_center.py meles-sistem-araci.sh meles_merkez.py meles_fi
     cp "$KAYNAK_DIZIN/$ARAc" "config/includes.chroot/usr/local/bin/$ARAc"
     chmod 0755 "config/includes.chroot/usr/local/bin/$ARAc"
 done
+
+cat << 'DRVWRAPEOF' > config/includes.chroot/usr/local/bin/meles-surucu-merkezi
+#!/bin/bash
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"
+export QT_XCB_GL_INTEGRATION="${QT_XCB_GL_INTEGRATION:-none}"
+export QT_STYLE_OVERRIDE="${QT_STYLE_OVERRIDE:-Fusion}"
+exec python3 /usr/local/bin/meles_surucu_merkezi.py "$@"
+DRVWRAPEOF
+chmod 0755 config/includes.chroot/usr/local/bin/meles-surucu-merkezi
 
 if [ ! -f "$KAYNAK_DIZIN/guncelleme_merkezi.sh" ]; then
     echo "Meles Güncelleme Merkezi kaynağı bulunamadı: guncelleme_merkezi.sh" >&2
@@ -69,56 +77,55 @@ rm -f config/includes.chroot/usr/share/applications/Meles_Hizli_Yukleyici.deskto
 rm -f config/includes.chroot/usr/share/applications/Meles_Paket_Merkezi.desktop
 rm -f config/includes.chroot/usr/local/bin/melesbrowser.py
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_OS_Kur.desktop
-[Desktop Entry]
-Name=Meles OS'i Kur
-Comment=Meles OS'i bilgisayarınıza kalıcı olarak kurun
-Exec=sudo -n /usr/local/bin/meleskurulum.sh
-Icon=system-software-install
-Type=Application
-Terminal=false
-Categories=System;
-StartupNotify=true
-DESKTOPEOF
+rm -f config/includes.chroot/usr/share/applications/Meles_OS_Kur.desktop \
+      config/includes.chroot/usr/share/applications/melestestkurulum.desktop \
+      config/includes.chroot/usr/local/bin/melestestkurulum \
+      config/includes.chroot/usr/local/bin/melestestkurulum.sh \
+      config/includes.chroot/usr/local/bin/meleskurulum.sh
+rm -rf config/includes.chroot/usr/local/share/meles_test_kurulum
 
-if [ -f "$KAYNAK_DIZIN/melestestkurulum_ui.py" ] && [ -f "$KAYNAK_DIZIN/melestestkurulum_backend.sh" ]; then
-    mkdir -p config/includes.chroot/usr/local/share/meles_test_kurulum
-    cp "$KAYNAK_DIZIN/melestestkurulum_ui.py" config/includes.chroot/usr/local/share/meles_test_kurulum/melestestkurulum_ui.py
-    cp "$KAYNAK_DIZIN/melestestkurulum_backend.sh" config/includes.chroot/usr/local/share/meles_test_kurulum/melestestkurulum_backend.sh
-    chmod 0755 config/includes.chroot/usr/local/share/meles_test_kurulum/melestestkurulum_ui.py \
-               config/includes.chroot/usr/local/share/meles_test_kurulum/melestestkurulum_backend.sh
-    cat << 'WRAPEOF' > config/includes.chroot/usr/local/bin/melestestkurulum
+if [ -f "$KAYNAK_DIZIN/meles_kurulum_ui.py" ] && [ -f "$KAYNAK_DIZIN/meles_kurulum_backend.sh" ]; then
+    mkdir -p config/includes.chroot/usr/local/share/meles_kurulum
+    cp "$KAYNAK_DIZIN/meles_kurulum_ui.py" config/includes.chroot/usr/local/share/meles_kurulum/meles_kurulum_ui.py
+    cp "$KAYNAK_DIZIN/meles_kurulum_backend.sh" config/includes.chroot/usr/local/share/meles_kurulum/meles_kurulum_backend.sh
+    [ -f "$KAYNAK_DIZIN/meleslogo.png" ] && cp "$KAYNAK_DIZIN/meleslogo.png" config/includes.chroot/usr/local/share/meles_kurulum/meleslogo.png
+    chmod 0755 config/includes.chroot/usr/local/share/meles_kurulum/meles_kurulum_ui.py \
+               config/includes.chroot/usr/local/share/meles_kurulum/meles_kurulum_backend.sh
+    cat << 'WRAPEOF' > config/includes.chroot/usr/local/bin/meles-kurulum
 #!/bin/bash
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"
 export QT_XCB_GL_INTEGRATION="${QT_XCB_GL_INTEGRATION:-none}"
 export QT_STYLE_OVERRIDE="${QT_STYLE_OVERRIDE:-Fusion}"
-exec python3 /usr/local/share/meles_test_kurulum/melestestkurulum_ui.py "$@"
+exec python3 /usr/local/share/meles_kurulum/meles_kurulum_ui.py "$@"
 WRAPEOF
-    chmod 0755 config/includes.chroot/usr/local/bin/melestestkurulum
-    ln -sf melestestkurulum config/includes.chroot/usr/local/bin/melestestkurulum.sh
+    chmod 0755 config/includes.chroot/usr/local/bin/meles-kurulum
 
-    cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/melestestkurulum.desktop
+    cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_OS_Kurulum.desktop
 [Desktop Entry]
-Name=Meles OS Test Kurulumu
-Comment=Meles OS Masaüstü Kurulum Sihirbazı (Calamares kullanmadan)
-Exec=/usr/local/bin/melestestkurulum
+Name=Meles OS Kurulum
+Comment=Meles OS'i bilgisayarınıza kalıcı olarak kurun
+Exec=/usr/local/bin/meles-kurulum
 Icon=/usr/share/icons/meleslogo.png
 Type=Application
 Terminal=false
 Categories=System;Settings;
 StartupNotify=true
 DESKTOPEOF
+else
+    echo "Meles OS Kurulum kaynakları bulunamadı!" >&2
+    exit 1
 fi
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Surucu_Kurucu.desktop
+rm -f config/includes.chroot/usr/share/applications/Meles_Surucu_Kurucu.desktop
+cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Surucu_Merkezi.desktop
 [Desktop Entry]
-Name=Meles Sürücü Kurucu
-Comment=Donanımı algılayıp uygun sürücüleri kurun
-Exec=python3 /usr/local/bin/meles_glass_center.py
+Name=Meles Sürücü Kurma Merkezi
+Comment=Ekran kartı, Wi-Fi/ağ, ses ve sistem sürücülerini algılayıp kurun
+Exec=/usr/local/bin/meles-surucu-merkezi
 Icon=preferences-system
 Type=Application
 Terminal=false
-Categories=System;
+Categories=System;Settings;HardwareSettings;
 StartupNotify=true
 DESKTOPEOF
 
@@ -152,6 +159,12 @@ if [ "$MELES_MASAUSTU" = "kde" ]; then
     TASKING_EXEC="plasma-systemmonitor"
     SCREENSHOT_EXEC="spectacle -r"
     TERMINAL_EXEC="konsole --hold -e bash -c \"echo 'Masaüstü öldürülüyor... Geri dönmek için siyah ekrana masaustu-ac yazın.'; sleep 3; sudo systemctl isolate multi-user.target\""
+elif [ "$MELES_MASAUSTU" = "xfce" ]; then
+    HEROIC_EXEC="gnome-software --search=Heroic"
+    MAGAZA_EXEC="gnome-software"
+    TASKING_EXEC="xfce4-taskmanager"
+    SCREENSHOT_EXEC="xfce4-screenshooter -r"
+    TERMINAL_EXEC="xfce4-terminal -H -e \"bash -c 'echo Masaüstü öldürülüyor... Geri dönmek için siyah ekrana masaustu-ac yazın.; sleep 3; sudo systemctl isolate multi-user.target'\""
 else
     HEROIC_EXEC="gnome-software --search=Heroic"
     MAGAZA_EXEC="gnome-software"
@@ -185,7 +198,7 @@ StartupNotify=true
 DESKTOPEOF
 
 # --- TELEFON BAĞLANTISI: SEÇİLEN MASAÜSTÜNÜN HAZIR PAKETİ (GSConnect / KDE Connect) ---
-if [ "$MELES_MASAUSTU" = "kde" ]; then
+if [ "$MELES_MASAUSTU" = "kde" ] || [ "$MELES_MASAUSTU" = "xfce" ]; then
 cat << 'DESKTOPEOF' > config/includes.chroot/usr/local/bin/meles-telefon
 #!/bin/bash
 # Meles OS telefon bağlantısı başlatıcısı (KDE Connect).
@@ -345,7 +358,8 @@ chmod 0755 config/includes.chroot/usr/local/bin/meles-sistem-onarim.sh
 for desktop in \
     Meles_AI.desktop Meles_Browser.desktop Meles_Ekran_Alintisi.desktop \
     Meles_Hizli_Yukleyici.desktop Meles_Kontrol_Merkezi.desktop \
-    Meles_OS_Kur.desktop Meles_Surucu_Kurucu.desktop Meles_Tasking.desktop \
+    Meles_OS_Kur.desktop Meles_Test_Kurulumu.desktop Meles_OS_Kurulum.desktop \
+    Meles_Surucu_Kurucu.desktop Meles_Surucu_Merkezi.desktop Meles_Tasking.desktop \
     Meles_Terminal_Modu.desktop Meles_Sistem_Onarim.desktop \
     Meles_Paket_Yukleyici.desktop Meles_Heroic.desktop \
     Meles_Paket_Merkezi.desktop Meles_Uygulama_Magazasi.desktop
@@ -367,11 +381,7 @@ done
 for desktop_dir in config/includes.chroot/etc/skel/Desktop config/includes.chroot/etc/skel/Masaüstü; do
     mkdir -p "$desktop_dir"
     cp config/includes.chroot/usr/share/applications/Meles_Merkez.desktop "$desktop_dir/Meles_Merkez.desktop"
-    cp config/includes.chroot/usr/share/applications/Meles_OS_Kur.desktop "$desktop_dir/Meles_OS_Kur.desktop"
-    if [ -f config/includes.chroot/usr/share/applications/melestestkurulum.desktop ]; then
-        cp config/includes.chroot/usr/share/applications/melestestkurulum.desktop "$desktop_dir/Meles_Test_Kurulumu.desktop"
-        chmod 0755 "$desktop_dir/Meles_Test_Kurulumu.desktop"
-    fi
+    cp config/includes.chroot/usr/share/applications/Meles_OS_Kurulum.desktop "$desktop_dir/Meles_OS_Kurulum.desktop"
     cp config/includes.chroot/usr/share/applications/Meles_Yedekleme.desktop "$desktop_dir/Meles_Yedekleme.desktop"
     cp config/includes.chroot/usr/share/applications/Meles_Telefon_Baglantisi.desktop "$desktop_dir/Meles_Telefon_Baglantisi.desktop"
     cat > "$desktop_dir/Kisisel_Klasor.desktop" << 'HOME_DESKTOP_EOF'
@@ -387,7 +397,7 @@ StartupNotify=true
 HOME_DESKTOP_EOF
     chmod 0755 \
         "$desktop_dir/Meles_Merkez.desktop" \
-        "$desktop_dir/Meles_OS_Kur.desktop" \
+        "$desktop_dir/Meles_OS_Kurulum.desktop" \
         "$desktop_dir/Meles_Yedekleme.desktop" \
         "$desktop_dir/Meles_Telefon_Baglantisi.desktop" \
         "$desktop_dir/Kisisel_Klasor.desktop"
@@ -442,7 +452,7 @@ TRUSTEOF
 # ==============================================================================
 cat << 'DRVSCRIPTEOF' > config/includes.chroot/usr/local/bin/meles-surucu-kur.sh
 #!/bin/bash
-exec python3 /usr/local/bin/meles_glass_center.py "$@"
+exec python3 /usr/local/bin/meles_surucu_merkezi.py "$@"
 DRVSCRIPTEOF
 chmod +x config/includes.chroot/usr/local/bin/meles-surucu-kur.sh
 

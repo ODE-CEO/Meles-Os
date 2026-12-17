@@ -138,7 +138,7 @@ elif [ "$1" == "--remove-meles-apps" ]; then
             pkexec bash -c "rm -f /usr/local/bin/meles-hizli-yukleyici.sh /etc/skel/Desktop/Meles_Hizli*.desktop ~/Masaüstü/Meles_Hizli*.desktop"
         fi
         if [[ "$SECILEN" == *"Meles Kurulum"* ]]; then
-            pkexec bash -c "rm -f /usr/local/bin/meleskurulum.sh /etc/skel/Desktop/Meles_OS_Kur.desktop ~/Masaüstü/Meles_OS_Kur.desktop"
+            pkexec bash -c "rm -f /usr/local/bin/meles-kurulum /etc/skel/Desktop/Meles_OS_Kurulum.desktop ~/Masaüstü/Meles_OS_Kurulum.desktop ~/Desktop/Meles_OS_Kurulum.desktop"
         fi
         yad --info --text="Seçilen Meles araçları sistemden tamamen kazındı!" --center --timeout=2 --no-buttons
     fi

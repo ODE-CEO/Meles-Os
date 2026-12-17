@@ -37,6 +37,29 @@ case "${1:-}" in
         DEBIAN_FRONTEND=noninteractive apt-get install -y "${PACKAGES[@]}"
         echo "Sürücü paketleri kuruldu. NVIDIA gibi çekirdek sürücülerinde yeniden başlatma gerekebilir."
         ;;
+    install-driver-packages)
+        shift
+        if [ "$#" -eq 0 ]; then
+            echo "Kurulacak paket belirtilmedi." >&2
+            exit 2
+        fi
+        VALID_PKGS=()
+        for pkg in "$@"; do
+            if printf '%s' "$pkg" | grep -Eq '^[a-z0-9][a-z0-9+.-]+$'; then
+                VALID_PKGS+=("$pkg")
+            fi
+        done
+        if [ "${#VALID_PKGS[@]}" -eq 0 ]; then
+            echo "Geçerli sürücü paketi bulunamadı." >&2
+            exit 2
+        fi
+        if [ -f /etc/apt/sources.list ]; then
+            sed -i -E 's/^(deb(\-src)?[[:space:]]+[^#]*[[:space:]]+main)([[:space:]]*)$/\1 contrib non-free non-free-firmware\3/' /etc/apt/sources.list 2>/dev/null || true
+        fi
+        apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get install -y "${VALID_PKGS[@]}"
+        echo "Seçilen sürücü paketleri başarıyla kuruldu."
+        ;;
     memory-on)
         MISSING=()
         for package in zram-tools earlyoom; do

@@ -53,10 +53,11 @@ DESKTOP_CATEGORIES = {
 
 # Meles araçları tercih sırası (en çok kullanılan önce, listedeki en üstte)
 APP_ORDER = {
-    "Meles_Yedekleme": 0,
-    "Meles_Telefon_Baglantisi": 1,
-    "Meles_Ilk_Acilis": 2,
-    "Meles_Paket_Guncelleme": 3,
+    "Meles_Surucu_Merkezi": 0,
+    "Meles_Yedekleme": 1,
+    "Meles_Telefon_Baglantisi": 2,
+    "Meles_Ilk_Acilis": 3,
+    "Meles_Paket_Guncelleme": 4,
 }
 
 

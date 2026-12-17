@@ -148,9 +148,9 @@ class RepairWindow(QMainWindow):
         if action == "drivers":
             process = QProcess(self)
             if not process.startDetached(
-                "python3", ["/usr/local/bin/meles_glass_center.py"]
+                "python3", ["/usr/local/bin/meles_surucu_merkezi.py"]
             ):
-                QMessageBox.warning(self, "Açılamadı", "Donanım merkezi başlatılamadı.")
+                QMessageBox.warning(self, "Açılamadı", "Sürücü kurma merkezi başlatılamadı.")
             return
 
         description = (

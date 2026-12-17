@@ -17,7 +17,7 @@ trap hata_yakala ERR
 exec > >(tee -a "$LOG_DOSYASI") 2>&1
 
 # ==============================================================================
-# MASAÜSTÜ GÖRÜNÜMÜ SEÇİMİ (GNOME / KDE)
+# MASAÜSTÜ GÖRÜNÜMÜ SEÇİMİ (GNOME / KDE / XFCE)
 # ==============================================================================
 MELES_MASAUSTU="${MELES_MASAUSTU:-}"
 if [ -t 0 ]; then
@@ -27,18 +27,21 @@ if [ -t 0 ]; then
         echo " Meles OS hangi masaüstü görünümüyle derlensin?"
         echo "   1) gnome  - GNOME (mevcut Titanium görünümü)"
         echo "   2) kde    - KDE Plasma görünümü"
+        echo "   3) xfce   - XFCE (Modern Meles görünümü)"
         echo "========================================================================"
-        read -r -p "Seçiminiz [gnome/kde] (varsayılan: gnome): " masaustu_secim || masaustu_secim="gnome"
+        read -r -p "Seçiminiz [gnome/kde/xfce] (varsayılan: gnome): " masaustu_secim || masaustu_secim="gnome"
         masaustu_secim="${masaustu_secim:-gnome}"
         case "${masaustu_secim,,}" in
             1|g|gnome) MELES_MASAUSTU="gnome"; break ;;
             2|k|kde|plasma) MELES_MASAUSTU="kde"; break ;;
-            *) echo "Geçersiz seçim: '$masaustu_secim'. Lütfen gnome veya kde yazın." ;;
+            3|x|xfce|xfce4) MELES_MASAUSTU="xfce"; break ;;
+            *) echo "Geçersiz seçim: '$masaustu_secim'. Lütfen gnome, kde veya xfce yazın." ;;
         esac
     done
 fi
 case "${MELES_MASAUSTU,,}" in
     kde|plasma|2) MELES_MASAUSTU="kde" ;;
+    xfce|xfce4|3) MELES_MASAUSTU="xfce" ;;
     *) MELES_MASAUSTU="gnome" ;;
 esac
 export MELES_MASAUSTU
@@ -86,32 +89,27 @@ set default=0
 set timeout=15
 set timeout_style=menu
 
-menuentry "1 - Live Oturum (Standart - 2GB+ RAM)" --class meles {
+menuentry "1 - Live Oturum" --class meles {
     linux /live/vmlinuz boot=live components zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=20 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
     initrd /live/initrd.img
 }
 
-menuentry "2 - Live Oturum (RAM'den calistir - 4GB+ RAM)" --class meles {
-    linux /live/vmlinuz boot=live components toram locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
-    initrd /live/initrd.img
-}
-
-menuentry "3 - Dogrudan kuruluma gec" --class meles {
+menuentry "2 - Meles OS Kurulum" --class meles {
     linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=install systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
     initrd /live/initrd.img
 }
 
-menuentry "4 - Kurtarma menusune git" --class meles {
+menuentry "3 - Kurtarma menusune git" --class meles {
     linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
     initrd /live/initrd.img
 }
 
-menuentry "5 - Guvenli mod (Live, nomodeset)" --class meles {
+menuentry "4 - Guvenli mod (Live, nomodeset)" --class meles {
     linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
     initrd /live/initrd.img
 }
 
-menuentry "6 - BIOS / UEFI ayarlarina don" --class meles {
+menuentry "5 - BIOS / UEFI ayarlarina don" --class meles {
     if [ "$grub_platform" = "efi" ]; then
         fwsetup
     else
@@ -220,32 +218,27 @@ menu color sel * #FF050505 #FFFFFFFF none
 menu color unsel * #FFD8D8D8 * none
 
 label live
-    menu label 1 - Live Oturum (Standart - 2GB+ RAM)
+    menu label 1 - Live Oturum
     kernel /live/vmlinuz
     append initrd=/live/initrd.img boot=live components zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=20 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
 
-label livetoram
-    menu label 2 - Live Oturum (RAM'den calistir - 4GB+ RAM)
-    kernel /live/vmlinuz
-    append initrd=/live/initrd.img boot=live components toram locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
-
 label install
-    menu label 3 - Dogrudan kuruluma gec
+    menu label 2 - Meles OS Kurulum
     kernel /live/vmlinuz
     append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=install systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
 
 label recovery
-    menu label 4 - Kurtarma menusune git
+    menu label 3 - Kurtarma menusune git
     kernel /live/vmlinuz
     append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
 
 label failsafe
-    menu label 5 - Guvenli mod (Live, nomodeset)
+    menu label 4 - Guvenli mod (Live, nomodeset)
     kernel /live/vmlinuz
     append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
 
 label firmware
-    menu label 6 - BIOS / UEFI ayarlarina don (yeniden baslat)
+    menu label 5 - BIOS / UEFI ayarlarina don (yeniden baslat)
     kernel reboot.c32
 ISO_EOF
 

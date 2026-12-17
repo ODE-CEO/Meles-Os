@@ -175,16 +175,151 @@ plymouth
 plymouth-themes
 
 # --- SİSTEM ARAÇLARI, HIZLI ERİŞİM VE YÖNETİM ---
-calamares
-calamares-settings-debian
 grub-pc-bin
 grub-efi-amd64-bin
 efibootmgr
-qml-module-qtquick2
-qml-module-qtquick-controls2
-qml-module-qtquick-layouts
-qml-module-qtquick-window2
-qml-module-qtgraphicaleffects
+xdotool
+zenity
+yad
+imagemagick
+ghostscript
+gsettings-desktop-schemas
+wget
+curl
+unrar
+p7zip-full
+vlc
+
+# --- RAM VE İŞLEMCİ GÜÇ YÖNETİMİ ---
+irqbalance
+btop
+PKGEOF
+elif [ "$MELES_MASAUSTU" = "xfce" ]; then
+    echo ">>> [5/11] Masaüstü görünümü: Modern XFCE paket listesi yazılıyor..."
+
+    cat << 'PKGEOF' > config/package-lists/desktop.list.chroot
+firefox-esr
+synaptic
+zram-tools
+earlyoom
+power-profiles-daemon
+libgtk-3-bin
+libnotify-bin
+
+# --- MASAÜSTÜ: MODERN XFCE GÖRÜNÜMÜ ---
+lightdm
+lightdm-gtk-greeter
+lightdm-gtk-greeter-settings
+xfce4
+xfce4-goodies
+xfce4-whiskermenu-plugin
+xfce4-pulseaudio-plugin
+xfce4-power-manager
+xfce4-notifyd
+xfce4-screenshooter
+xfce4-taskmanager
+xfce4-terminal
+thunar
+thunar-archive-plugin
+thunar-volman
+gvfs
+gvfs-backends
+mousepad
+ristretto
+evince
+network-manager-gnome
+blueman
+policykit-1-gnome
+arc-theme
+gnome-themes-extra
+papirus-icon-theme
+fonts-noto-core
+fonts-inter
+fonts-jetbrains-mono
+fonts-firacode
+fonts-dejavu-core
+dconf-cli
+uuid-runtime
+
+# --- KIOSK VE X11 GEREKSİNİMLERİ ---
+xinit
+xserver-xorg
+xserver-xorg-legacy
+x11-xserver-utils
+dbus-x11
+
+# --- SES VE AĞ YÖNETİMİ ---
+pipewire
+pipewire-audio-client-libraries
+pipewire-pulse
+wireplumber
+alsa-utils
+pavucontrol
+bluez
+bluez-firmware
+
+# --- EKRAN KARTI VE EVRENSEL AĞ SÜRÜCÜLERİ ---
+firmware-amd-graphics
+xserver-xorg-video-amdgpu
+xserver-xorg-video-nouveau
+xserver-xorg-video-intel
+firmware-misc-nonfree
+firmware-iwlwifi
+firmware-realtek
+
+# --- UYGULAMA MAĞAZASI VE FLATPAK DESTEĞİ ---
+gnome-software
+gnome-software-plugin-flatpak
+flatpak
+
+# --- TELEFON BAĞLANTISI ---
+kdeconnect
+adb
+
+# --- YEDEKLEME VE KURTARMA ARAÇLARI ---
+timeshift
+deja-dup
+rsync
+smartmontools
+gparted
+parted
+testdisk
+ntfs-3g
+dosfstools
+squashfs-tools
+
+# --- GRAFİK VE DONANIM ARAÇLARI ---
+goverlay
+mangohud
+vkbasalt
+mesa-utils
+lm-sensors
+pciutils
+intel-media-va-driver
+mesa-vulkan-drivers
+vulkan-tools
+psmisc
+procps
+
+# --- YAZILIM GELİŞTİRME ---
+geany
+git
+
+# --- PYTHON VE MELES MOTORU GEREKSİNİMLERİ ---
+python3
+python3-pyqt5
+python3-psutil
+python3-tk
+python3-requests
+python3-pip
+python3-pil
+plymouth
+plymouth-themes
+
+# --- SİSTEM ARAÇLARI, HIZLI ERİŞİM VE YÖNETİM ---
+grub-pc-bin
+grub-efi-amd64-bin
+efibootmgr
 xdotool
 zenity
 yad
@@ -315,16 +450,9 @@ plymouth
 plymouth-themes
 
 # --- SİSTEM ARAÇLARI, HIZLI ERİŞİM VE YÖNETİM ---
-calamares
-calamares-settings-debian
 grub-pc-bin
 grub-efi-amd64-bin
 efibootmgr
-qml-module-qtquick2
-qml-module-qtquick-controls2
-qml-module-qtquick-layouts
-qml-module-qtquick-window2
-qml-module-qtgraphicaleffects
 xdotool
 zenity
 yad
