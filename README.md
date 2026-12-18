@@ -20,7 +20,7 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 
 > KDE version added. **!!!WARNING!!! DUE TO THE LARGE FILE SIZE, THE KDE VERSIONS ARE NOT IN THE 'RELEASES' SECTION; A SEPARATE LINK IS PROVIDED.** Link: https://archive.org/details/26-s-01-kde
 
-> **XFCE (Modern Meles Appearance) added!** `baslat.sh` now lets you select between **GNOME**, **KDE Plasma**, and **XFCE** during the ISO build (`1) gnome`, `2) kde`, `3) xfce`), with dedicated LightDM, Arc-Dark, Papirus-Dark, and Whisker Menu configurations. However, it is still publishing the archive for the old version, even though version 26S02 is set to be released within the next 2–3 days.
+> **XFCE (Modern Meles Appearance) added!** `baslat.sh` now lets you select between **GNOME**, **KDE Plasma**, and **XFCE** during the ISO build (`1) gnome`, `2) kde`, `3) xfce`), with dedicated LightDM, Arc-Dark, Papirus-Dark, and Whisker Menu configurations. However, the current archive (i.e., the KDE Plasma version) is still the old version; it will be released—with the exception of a few parts—within 2–3 days, when 26S02 comes out.
 
 > **Unified `Meles OS Kurulum` (`meles-kurulum`) installer:** The legacy Calamares script (`meleskurulum.sh`, moved to `hurdaya çıkarıldı/`) and `melestestkurulum` have been replaced by a single PyQt5 + Bash installer (`meles_kurulum.sh`, `meles_kurulum_ui.py`, `meles_kurulum_backend.sh`). It runs both directly from the boot menu (`2 - Meles OS Kurulum` in X11 kiosk mode with a top utility bar) and from the live desktop.
 
@@ -36,7 +36,7 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 
 > Kde Sürümü Eklendi **!!!UYARI!!! DOSYA BOYUTU FAZLA OLDUĞUNDAN DOLAYI KDE SÜRÜMLERI RELEASES KISMINDA YOKTUR BAŞKA LINKI VARDIR** Link: https://archive.org/details/26-s-01-kde
 
-> **XFCE (Modern Meles Görünümü) Eklendi!** `baslat.sh` içinde artık **GNOME**, **KDE Plasma** ve **XFCE** masaüstü görünümleri seçilebiliyor (`1) gnome`, `2) kde`, `3) xfce`); LightDM, Arc-Dark, Papirus-Dark ve Meles logolu Whisker Menu yapılandırmasıyla birlikte gelir. AMA şuan releases hala eski sürüm archive orgdaki dahil 2-3 gün içerisinde 26S02 Çıkıcak.
+> **XFCE (Modern Meles Görünümü) Eklendi!** `baslat.sh` içinde artık **GNOME**, **KDE Plasma** ve **XFCE** masaüstü görünümleri seçilebiliyor (`1) gnome`, `2) kde`, `3) xfce`); LightDM, Arc-Dark, Papirus-Dark ve Meles logolu Whisker Menu yapılandırmasıyla birlikte gelir. AMA şuan archive org (yani kde plasma sürümü) hala eski sürüm releases kısmı hariç 2-3 gün içerisinde 26S02 Çıkıcak.
 
 > **Birleşik `Meles OS Kurulum` (`meles-kurulum`) Aracı:** Eski Calamares tabanlı `meleskurulum.sh` (`hurdaya çıkarıldı/` klasörüne taşındı) ve `melestestkurulum` kaldırılarak tek ve birleşik PyQt5 + Bash kurucu (`meles_kurulum.sh`, `meles_kurulum_ui.py`, `meles_kurulum_backend.sh`) getirildi. Hem doğrudan boot menüsünden (`2 - Meles OS Kurulum` ile X11 kiosk modunda, üst araç çubuğuyla) hem de masaüstünden çalışır.
 
