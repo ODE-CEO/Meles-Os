@@ -16,15 +16,19 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 <img width="1366" height="698" alt="Ekran görüntüsü_2026-12-14_18-44-04" src="https://github.com/user-attachments/assets/38e17810-e450-4ab6-b23f-197bbad5821a" />
 # Latest Updates
 
-26S02:
+26S03:
 
-> KDE version added. **!!!WARNING!!! DUE TO THE LARGE FILE SIZE, THE KDE VERSIONS ARE NOT IN THE 'RELEASES' SECTION; A SEPARATE LINK IS PROVIDED.** Link: https://archive.org/details/26-s-01-kde
+> **Unified Single ISO & In-Installer Appearance Selection!** Separate desktop ISOs are gone—there is now a single unified ISO! The live session boots with **GNOME** as the default main appearance, and during installation (`Meles OS Kurulum` / `meles-kurulum`), you can choose your preferred desktop appearance directly from the wizard (**GNOME Titanium (Default)**, **XFCE Modern**, **KDE Plasma**, **Meles Aqua**, or **Flutbox Ultra Hafif**).
 
-> **XFCE (Modern Meles Appearance) added!** `baslat.sh` now lets you select between **GNOME**, **KDE Plasma**, and **XFCE** during the ISO build (`1) gnome`, `2) kde`, `3) xfce`), with dedicated LightDM, Arc-Dark, Papirus-Dark, and Whisker Menu configurations. However, the current archive (i.e., the KDE Plasma version) is still the old version; it will be released—with the exception of a few parts—within 2–3 days, when 26S02 comes out.
+> **Flutbox Appearance Added!** A new ultra-lightweight **Fluxbox**-based session (`Flutbox Ultra Hafif`) designed for low-spec computers: LightDM, thin `tint2` bottom panel with centered icon taskbar and clock, `rofi` app launcher, `xterm`, `feh` wallpaper, and dark Meles Fluxbox styling.
 
-> **Unified `Meles OS Kurulum` (`meles-kurulum`) installer:** The legacy Calamares script (`meleskurulum.sh`, moved to `hurdaya çıkarıldı/`) and `melestestkurulum` have been replaced by a single PyQt5 + Bash installer (`meles_kurulum.sh`, `meles_kurulum_ui.py`, `meles_kurulum_backend.sh`). It runs both directly from the boot menu (`2 - Meles OS Kurulum` in X11 kiosk mode with a top utility bar) and from the live desktop.
+> **Updated Appearances & `Meles Aqua`:** Existing desktop appearances (GNOME, XFCE, KDE Plasma) have been refreshed with centered icon taskbars and cleaner layouts, alongside the new **Meles Aqua** appearance (top Meles menu bar, centered translucent Plank dock, and left-side window buttons).
 
-> **New & Updated System Tools:** Added PyQt5-based **Meles Driver Center** (`meles_surucu_merkezi.py`) and **Meles System Repair** (`meles-sistem-onarim.py`), updated **Meles Merkez** (`meles_merkez.py`) and **Package Update Center**, replaced `Meles Browser` with **Firefox ESR**, and added boot emergency diagnostics (`meles-bsod.sh`).
+> **Recovery Menu (`meles-kurtarma.sh`):** Added/updated the 8-action recovery menu accessible from GRUB (`3 - Kurtarma menusune git` and post-install `Meles OS Kurtarma Menüsü`) and ISOLINUX (`label recovery`) for filesystem, GRUB, password, network, and package repairs.
+
+> **Meles Kurulum Updated:** The unified PyQt5 + Bash installer (`meles_kurulum_ui.py`, `meles_kurulum_backend.sh`) has been updated with the new desktop/appearance selection step, improved disk/system profile handling, and smoother installation flow.
+
+> **Bug Fixes:** Various system, installer, and desktop appearance bugs have been fixed.
 
 # Coming Soon
 
@@ -32,15 +36,19 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 
 # Son Güncellemeler
 
-26S02:
+26S03:
 
-> Kde Sürümü Eklendi **!!!UYARI!!! DOSYA BOYUTU FAZLA OLDUĞUNDAN DOLAYI KDE SÜRÜMLERI RELEASES KISMINDA YOKTUR BAŞKA LINKI VARDIR** Link: https://archive.org/details/26-s-01-kde
+> **Artık Ayrı Ayrı Görünüm ISO'ları Yok — Kurulumda Görünüm Seçme Var!** Her masaüstü için ayrı ISO indirme dönemi sona erdi; artık tek bir birleşik ISO sunuluyor. Canlı oturum ilk açılışta **ana görünüm olarak GNOME** ile gelir ve kurulum sırasında (`Meles OS Kurulum` / `meles-kurulum`) istediğiniz görünümü doğrudan sihirbazdan seçebilirsiniz (**GNOME Titanium (Varsayılan)**, **XFCE Modern**, **KDE Plasma**, **Meles Aqua** veya **Flutbox Ultra Hafif**).
 
-> **XFCE (Modern Meles Görünümü) Eklendi!** `baslat.sh` içinde artık **GNOME**, **KDE Plasma** ve **XFCE** masaüstü görünümleri seçilebiliyor (`1) gnome`, `2) kde`, `3) xfce`); LightDM, Arc-Dark, Papirus-Dark ve Meles logolu Whisker Menu yapılandırmasıyla birlikte gelir. AMA şuan archive org (yani kde plasma sürümü) hala eski sürüm releases kısmı hariç 2-3 gün içerisinde 26S02 Çıkıcak.
+> **Flutbox Görünümü Eklendi!** Düşük donanımlı bilgisayarlar için **Fluxbox** tabanlı ultra hafif **Flutbox** oturumu eklendi: LightDM, ortalanmış ikon görev çubuklu ve saatli ince `tint2` alt paneli, `rofi` uygulama başlatıcı, `xterm`, `feh` duvar kağıdı ve koyu Meles Fluxbox stiliyle minimum RAM ve CPU tüketimi sunar.
 
-> **Birleşik `Meles OS Kurulum` (`meles-kurulum`) Aracı:** Eski Calamares tabanlı `meleskurulum.sh` (`hurdaya çıkarıldı/` klasörüne taşındı) ve `melestestkurulum` kaldırılarak tek ve birleşik PyQt5 + Bash kurucu (`meles_kurulum.sh`, `meles_kurulum_ui.py`, `meles_kurulum_backend.sh`) getirildi. Hem doğrudan boot menüsünden (`2 - Meles OS Kurulum` ile X11 kiosk modunda, üst araç çubuğuyla) hem de masaüstünden çalışır.
+> **Görünümler Değişti & Yenilendi:** GNOME, XFCE ve KDE Plasma görünümleri (ortalanmış ikon görev çubukları ve modern düzenlerle) güncellendi; ayrıca üstte Meles menü çubuğu, altta Plank dock ve solda pencere düğmeleri sunan **Meles Aqua** görünümü eklendi.
 
-> **Yeni ve Güncellenen Sistem Araçları:** PyQt5 tabanlı **Meles Sürücü Kurma Merkezi** (`meles_surucu_merkezi.py`) ve **Meles Sistem Onarımı** (`meles-sistem-onarim.py`) eklendi, **Meles Merkez** (`meles_merkez.py`) ile **Paket Kurma ve Güncelleme Merkezi** güncellendi, `Meles Browser` yerine **Firefox ESR** konumlandırıldı ve acil durum boot tanılama ekranı (`meles-bsod.sh`) eklendi.
+> **Kurtarma Menüsü (`meles-kurtarma.sh`):** GRUB (`3 - Kurtarma menusune git` ve kurulum sonrası `Meles OS Kurtarma Menüsü`) ile ISOLINUX (`label recovery`) üzerinden erişilebilen 8 eylemli kurtarma menüsü eklendi/güncellendi.
+
+> **Meles Kurulum Güncellendi:** Birleşik PyQt5 + Bash kurulum sihirbazı (`meles_kurulum_ui.py`, `meles_kurulum_backend.sh`) yeni masaüstü/görünüm seçme adımı, geliştirilmiş kurulum akışı ve profil desteğiyle güncellendi.
+
+> **Hatalar Düzeltildi:** Sistem, kurulum sihirbazı ve masaüstü görünümlerindeki çeşitli hatalar giderildi.
 
 # Yakında Gelicekler
 
@@ -108,6 +116,44 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 
 ---
 
+### Flutbox
+
+#### Minimum
+* **Processor:** 64-bit (x86_64) single-core processor
+* **Memory:** 512 MB RAM (~400 MB typical RAM usage)
+* **Storage:** At least 5 GB of free disk space
+* **GPU & VRAM:** Basic X11-compatible graphics card (16 MB or more video memory)
+* **Display Resolution:** 720p (1280x720) or higher, 24-bit color depth
+* **Boot:** UEFI or BIOS (Legacy); a signed bootloader may be required if Secure Boot is enabled
+
+#### Recommended
+* **Processor:** 64-bit (x86_64) dual-core or higher processor
+* **Memory:** 1 GB or more RAM
+* **Storage:** 10 GB or larger SSD
+* **GPU & VRAM:** 32 MB or more of video memory
+* **Display Resolution:** 1080p (1920x1080) or higher, 24-bit color depth
+* **Network:** Internet connection (for system updates, Flatpak repositories, and online features)
+
+---
+### Meles Aqua
+
+#### Minimum
+* **Processor:** 64-bit (x86_64) single-core processor
+* **Memory:** 2 GB RAM
+* **Storage:** 25 GB of free disk space
+* **GPU & VRAM:** 16 MB or more of video memory, OpenGL 2.1 compatible graphics card
+* **Display Resolution:** 720p (1280x720) or higher, 24-bit color depth
+* **Boot:** UEFI or BIOS (Legacy); a signed bootloader may be required if Secure Boot is enabled
+
+#### Recommended
+* **Processor:** 64-bit (x86_64) dual-core or higher processor
+* **Memory:** 4 GB or more RAM
+* **Storage:** 50 GB or larger SSD
+* **GPU & VRAM:** 128 MB or more of video memory, OpenGL 3.3+ or Vulkan compatible graphics card
+* **Display Resolution:** 1080p (1920x1080) or higher, 24-bit color depth
+* **Network:** Internet connection (for system updates, Flatpak repositories, and online features)
+---
+
 ## Sistem Gereksinimleri
 
 ### GNOME
@@ -168,16 +214,58 @@ Melesuyesi tarafından geliştirilen özgün betikler, yapılandırma dosyaları
 * **Ekran Çözünürlüğü:** 1080p (1920x1080) veya daha yüksek, 24 bit renk derinliği
 * **Ağ:** İnternet bağlantısı (sistem güncellemeleri, Flatpak depoları ve çevrimiçi özellikler için)
 
+---
+
+### Flutbox
+
+#### Minimum
+* **İşlemci:** 64-bit (x86_64) tek çekirdek işlemci
+* **Bellek:** 512 MB RAM (yaklaşık 400 MB RAM kullanımı)
+* **Depolama:** En az 5 GB boş disk alanı
+* **GPU ve VRAM:** Temel X11 destekli ekran kartı (16 MB veya daha fazla video belleği)
+* **Ekran Çözünürlüğü:** 720p (1280x720) veya daha yüksek, 24 bit renk derinliği
+* **Önyükleme:** UEFI veya BIOS (Legacy); Secure Boot etkinleştirildiğinde imzalı önyükleyici gerekebilir
+
+#### Önerilen
+* **İşlemci:** 64-bit (x86_64) çift çekirdek veya daha yüksek işlemci
+* **Bellek:** 1 GB veya daha fazla RAM
+* **Depolama:** 10 GB veya daha büyük SSD
+* **GPU ve VRAM:** 32 MB veya daha fazla video belleği
+* **Ekran Çözünürlüğü:** 1080p (1920x1080) veya daha yüksek, 24 bit renk derinliği
+* **Ağ:** İnternet bağlantısı (sistem güncellemeleri, Flatpak depoları ve çevrimiçi özellikler için)
+---
+
+### Meles Aqua
+
+#### Minimum
+* **İşlemci:** 64-bit (x86_64) tek çekirdek işlemci
+* **Bellek:** 2 GB RAM
+* **Depolama:** 25 GB boş disk alanı
+* **GPU ve VRAM:** 16 MB veya daha fazla video belleği, OpenGL 2.1 destekli ekran kartı
+* **Ekran Çözünürlüğü:** 720p (1280x720) veya daha yüksek, 24 bit renk derinliği
+* **Önyükleme:** UEFI veya BIOS (Legacy); Secure Boot etkinleştirildiğinde imzalı önyükleyici gerekebilir
+
+#### Önerilen
+* **İşlemci:** 64-bit (x86_64) dört çekirdek veya daha yüksek işlemci
+* **Bellek:** 4 GB veya daha fazla RAM
+* **Depolama:** 50 GB veya daha büyük SSD
+* **GPU ve VRAM:** 128 MB veya daha fazla video belleği, OpenGL 3.3+ veya Vulkan destekli ekran kartı
+* **Ekran Çözünürlüğü:** 1080p (1920x1080) veya daha yüksek, 24 bit renk derinliği
+* **Ağ:** İnternet bağlantısı (sistem güncellemeleri, Flatpak depoları ve çevrimiçi özellikler için)
+
+---
 ### Görünümler Arasındaki Fark
 * **GNOME:** Daha ağırdır ama modern bir yapı sunar (Dash-to-Panel, ArcMenu, Blur-my-Shell, GSConnect).
 * **KDE Plasma:** Modern ve şıktır; ayrıca kaynak tüketimi GNOME'a göre biraz daha düşüktür (SDDM, MelesDark, KDE Connect, Plasma Discover).
 * **Xfce:** Klasik, hızlı ve çok düşük kaynak tüketimine sahiptir (LightDM, Arc-Dark, Whisker Menu, Thunar, KDE Connect).
+* **Meles Aqua:** KDE Plasma tabanlı; üstte Meles menü çubuğu, altta Plank dock ve solda pencere düğmeleriyle modern bir masaüstü düzeni sunar.
+* **Flutbox:** En hafif seçenektir; Fluxbox pencere yöneticisi, ince `tint2` paneli, `rofi` başlatıcı ve `xterm` ile yaklaşık 400 MB RAM tüketir.
 
 -----------------------------------------------------------------------------
 
 # 🦊 Meles OS — Modern Debian-Based Live Operating System
 
-> **Meles OS 26S02 Titanium** — A live ISO operating system project tailored for Türkiye, built on Debian Bookworm with selectable **GNOME**, **KDE Plasma**, or **XFCE** desktop environments and optimized to run smoothly even on machines with 2 GB of RAM.
+> **Meles OS 26S03 Titanium** — A live ISO operating system project tailored for Türkiye, built on Debian Bookworm. It ships as a single unified ISO that boots into **GNOME** as the default main appearance and lets you choose between **GNOME**, **XFCE**, **KDE Plasma**, **Meles Aqua**, or **Flutbox** during installation—optimized to run smoothly even on machines with 2 GB of RAM.
 
 Meles OS is not just another Debian spin; it is a full-featured operating system featuring a customizable desktop experience, its own unified PyQt5 installation wizard (`Meles OS Kurulum` / `meles-kurulum`) with boot kiosk & desktop modes, a "Fine-Tuning" ("İnce Ayar") customization center, a Driver Center, a System Repair tool, and a GRUB/ISOLINUX recovery environment.
 
@@ -188,7 +276,7 @@ Meles OS is not just another Debian spin; it is a full-featured operating system
 Meles OS is designed to provide the user with:
 
 * **A fast and smooth live experience** — Runs reliably on computers with 2 GB of RAM using zram, earlyoom, zswap, and system service optimizations.
-* **Three selectable desktop editions** — Choose between **GNOME** (Titanium), **KDE Plasma**, and **XFCE** (Modern Meles) at build time via `baslat.sh`.
+* **Single ISO with in-installer appearance selection** — No separate desktop ISOs; the live session starts with **GNOME** as the main appearance, and `Meles OS Kurulum` lets you install **GNOME Titanium**, **XFCE Modern**, **KDE Plasma**, **Meles Aqua**, or **Flutbox Ultra Hafif**.
 * **Unified boot & desktop installer (`meles-kurulum`)** — PyQt5-based installation wizard supporting both direct X11 kiosk boot installation (`2 - Meles OS Kurulum`) and desktop execution (real disk install on Live ISO, safe simulation mode on installed systems).
 * **Meles-branded visual identity** — Custom GRUB/Plymouth screens, M-logo themes, SDDM/LightDM/GDM3 dark themes, and a dark-mode-focused interface.
 * **Comprehensive customization** — Manage the panel, theme, wallpaper, font, power profile, and more from one place with "Fine-Tuning" ("İnce Ayar", `meles_ince_ayar`).
@@ -258,13 +346,15 @@ Meles OS replaces both the legacy Calamares script (`meleskurulum.sh`) and `mele
 | Real Disk Installation | Yes (Live ISO SquashFS) | Yes (on Live ISO) |
 | Simulation Mode | No | Yes (when run outside Live ISO) |
 
-### 2. Three Desktop Environments (`GNOME`, `KDE Plasma`, `XFCE`)
+### 2. Desktop Environments & In-Installer Selection (`GNOME`, `XFCE`, `KDE Plasma`, `Meles Aqua`, `Flutbox`)
 
-Selected interactively during `sudo ./baslat.sh` (or via `MELES_MASAUSTU=gnome|kde|xfce`):
+There are no longer separate ISOs per desktop environment. The unified ISO boots with **GNOME** as the default main appearance, and `Meles OS Kurulum` (`meles-kurulum`) lets you pick your desktop during installation:
 
-* **GNOME (Titanium)**: GDM3 (X11 forced), Dash-to-Panel, ArcMenu with Meles M-logo, Blur-my-Shell, Caffeine, AppIndicator, Adwaita-dark, GSConnect.
-* **KDE Plasma**: SDDM with custom `meles` theme, `MelesDark` color scheme, Papirus-Dark icons, Meles Kickoff start icon, KDE Connect, Plasma Discover.
-* **XFCE (Modern Meles)**: LightDM with dark `lightdm-gtk-greeter` theme, `Arc-Dark` + `Papirus-Dark`, dark bottom panel CSS, Whisker Menu with Meles logo, `xfce4-terminal`, `thunar`, `mousepad`, `ristretto`, `xfce4-notifyd`, KDE Connect, and compatibility wrappers for GNOME tool calls.
+* **GNOME (Titanium — Default)**: GDM3 (X11 forced), Dash-to-Panel centered icon taskbar, ArcMenu with Meles M-logo, Blur-my-Shell, Caffeine, AppIndicator, Adwaita-dark, GSConnect.
+* **XFCE (Modern Meles)**: LightDM with dark `lightdm-gtk-greeter` theme, `Arc-Dark` + `Papirus-Dark`, centered icon-only panel, Whisker Menu with Meles logo, `xfce4-terminal`, `thunar`, `mousepad`, `ristretto`, `xfce4-notifyd`, KDE Connect.
+* **KDE Plasma**: SDDM with custom `meles` theme, `MelesDark` color scheme, Papirus-Dark icons, compact centered icon taskbar (`icontasks`), Meles Kickoff start icon, KDE Connect, Plasma Discover.
+* **Meles Aqua**: LightDM + KDE Plasma X11-based session featuring a top Meles menu bar, a centered translucent Plank dock, left-side window buttons, KWin blur/animations, and Papirus-Dark icons.
+* **Flutbox (Ultra Lightweight)**: LightDM + Fluxbox X11 session for low-spec hardware, with an ultra-light `tint2` bottom panel, `rofi` app launcher, `xterm`, `feh` wallpaper, and dark Meles Fluxbox styling.
 
 ### 3. Meles Branding & Appearance
 
@@ -505,7 +595,7 @@ This project is open source and based on Debian. Debian and derivative packages 
 
 * **Project Owner**: Yagız
 * **Repository**: [https://github.com/ODE-CEO/Meles-Os](https://github.com/ODE-CEO/Meles-Os)
-* **Version**: Meles OS 26S01 Titanium (2026.12)
+* **Version**: Meles OS 26S03 Titanium (2026.12)
 
 ---
 
@@ -519,7 +609,7 @@ This project is open source and based on Debian. Debian and derivative packages 
 
 # 🦊 Meles OS — Debian Tabanlı Modern Canlı İşletim Sistemi
 
-> **Meles OS 26S02 Titanium** — Debian Bookworm tabanlı, derleme sırasında seçilebilen **GNOME**, **KDE Plasma** veya **XFCE** masaüstü ortamına sahip, 2 GB RAM'li makinelerde bile akıcı çalışacak şekilde optimize edilmiş, Türkiye'ye özel geliştirilmiş bir canlı (live) ISO işletim sistemi projesidir.
+> **Meles OS 26S03 Titanium** — Debian Bookworm tabanlı, tek bir birleşik ISO olarak sunulan; ilk açılışta **ana görünüm olarak GNOME** ile başlayan ve kurulum sırasında **GNOME**, **XFCE**, **KDE Plasma**, **Meles Aqua** veya **Flutbox** görünümlerinden birinin seçilebildiği, 2 GB RAM'li makinelerde bile akıcı çalışacak şekilde optimize edilmiş, Türkiye'ye özel geliştirilmiş bir canlı (live) ISO işletim sistemi projesidir.
 
 Meles OS, sadece bir Debian spinsi değil; özelleştirilebilir bir masaüstü deneyimi, hem boot menüsünden kiosk modda hem de masaüstünden çalışan birleşik PyQt5 kurulum sihirbazı (`Meles OS Kurulum` / `meles-kurulum`), "İnce Ayar" özelleştirme merkezi, Sürücü Kurma Merkezi, Sistem Onarımı aracı ve bir kurtarma ortamıyla birlikte gelen tam boyutlu bir işletim sistemidir.
 
@@ -530,7 +620,7 @@ Meles OS, sadece bir Debian spinsi değil; özelleştirilebilir bir masaüstü d
 Meles OS, kullanıcıya şunları sunmak üzere tasarlanmıştır:
 
 - **Hızlı ve akıcı bir canlı deneyim** — 2 GB RAM'li bilgisayarlarda zram, earlyoom, zswap ve sistem servis optimizasyonlarıyla sorunsuz çalışır.
-- **Üç masaüstü görünümü seçeneği** — `baslat.sh` ile derleme sırasında **GNOME** (Titanium), **KDE Plasma** veya **XFCE** (Modern Meles) seçilebilir.
+- **Tek ISO, kurulumda görünüm seçme** — Artık ayrı ayrı görünüm ISO'ları yoktur; canlı oturum varsayılan **GNOME** görünümüyle açılır, kurulum sihirbazı (`meles-kurulum`) üzerinden **GNOME Titanium**, **XFCE Modern**, **KDE Plasma**, **Meles Aqua** veya **Flutbox Ultra Hafif** seçilebilir.
 - **Birleşik boot ve masaüstü kurucusu (`meles-kurulum`)** — PyQt5 tabanlı kurulum sihirbazı hem boot menüsünden (`2 - Meles OS Kurulum` ile X11 kiosk modunda) hem de masaüstünden (Canlı ISO'da gerçek disk kurulumu, kurulu sistemde güvenli simülasyon modu) çalışır.
 - **Meles markalı görsel kimlik** — Özel GRUB/Plymouth ekranları, M logolu temalar, GDM3/SDDM/LightDM koyu giriş ekranları ve dark-mode odaklı arayüz.
 - **Kapsamlı özelleştirme** — "İnce Ayar" (`meles_ince_ayar`) ile panel, tema, duvar kağıdı, yazı tipi, güç profili ve daha fazlasını tek yerden yönetebilirsiniz.
@@ -600,13 +690,15 @@ Meles OS, önceki `meleskurulum.sh` (Calamares) ve `melestestkurulum` akışlar�
 | Gerçek Disk Kurumu | Evet (Canlı ISO SquashFS) | Evet (Canlı ISO’da) |
 | Simülasyon Modu | Hayır | Evet (Canlı ISO dışı masaüstü test modu) |
 
-### 2. Üç Masaüstü Görünümü (`GNOME`, `KDE Plasma`, `XFCE`)
+### 2. Masaüstü Görünümleri ve Kurulumda Seçim (`GNOME`, `XFCE`, `KDE Plasma`, `Meles Aqua`, `Flutbox`)
 
-`sudo ./baslat.sh` çalıştırıldığında (veya `MELES_MASAUSTU=gnome|kde|xfce` ile) seçilebilir:
+Artık her masaüstü için ayrı ISO yoktur; tek birleşik ISO canlı oturumda ilk olarak **GNOME** ana görünümüyle açılır, `Meles OS Kurulum` (`meles-kurulum`) sihirbazında ise şu 5 görünümden biri seçilebilir:
 
-- **GNOME (Titanium)**: GDM3 (X11 zorunlu), Dash-to-Panel, M logolu ArcMenu, Blur-my-Shell, Caffeine, AppIndicator, Adwaita-dark, GSConnect.
-- **KDE Plasma**: Özel `meles` SDDM teması, `MelesDark` renk şeması, Papirus-Dark simgeler, Meles logolu Kickoff başlatıcı, KDE Connect, Plasma Discover.
-- **XFCE (Modern Meles)**: Koyu `lightdm-gtk-greeter` temalı LightDM, `Arc-Dark` + `Papirus-Dark`, koyu alt panel CSS'i, M logolu Whisker Menu, `xfce4-terminal`, `thunar`, `mousepad`, `ristretto`, `xfce4-notifyd`, KDE Connect ve GNOME araç çağrıları için uyumluluk sarmalayıcıları.
+- **GNOME (Titanium — Varsayılan)**: GDM3 (X11 zorunlu), ortalanmış Dash-to-Panel ikon çubuğu, M logolu ArcMenu, Blur-my-Shell, Caffeine, AppIndicator, Adwaita-dark, GSConnect.
+- **XFCE (Modern Meles)**: Koyu `lightdm-gtk-greeter` temalı LightDM, `Arc-Dark` + `Papirus-Dark`, ortalanmış ikon görev çubuğu, M logolu Whisker Menu, `xfce4-terminal`, `thunar`, `mousepad`, `ristretto`, `xfce4-notifyd`, KDE Connect.
+- **KDE Plasma**: Özel `meles` SDDM teması, `MelesDark` renk şeması, Papirus-Dark simgeler, kompakt ortalanmış ikon görev çubuğu (`icontasks`), Meles logolu Kickoff başlatıcı, KDE Connect, Plasma Discover.
+- **Meles Aqua**: LightDM + KDE Plasma X11 tabanlı oturum; üstte Meles menü çubuğu, altta yarı saydam Plank dock, solda pencere düğmeleri, KWin blur/animasyonları ve Papirus-Dark simgeler.
+- **Flutbox (Ultra Hafif)**: Düşük donanımlı bilgisayarlar için LightDM + Fluxbox X11 oturumu; ince `tint2` alt paneli, `rofi` uygulama başlatıcı, `xterm`, `feh` duvar kağıdı ve koyu Meles Fluxbox stiliyle çok düşük RAM/CPU kullanımı.
 
 ### 3. Meles Branding & Görünüm
 
@@ -847,7 +939,7 @@ Bu proje açık kaynaklıdır ve Debian tabanlıdır. Debian ve derivative paket
 
 - **Proje Sahibi**: Yagız
 - **Depo**: https://github.com/ODE-CEO/Meles-Os
-- **Sürüm**: Meles OS 26S01 Titanium (2026.12)
+- **Sürüm**: Meles OS 26S03 Titanium (2026.12)
 
 ---
 
