@@ -21,7 +21,11 @@ if [[ "${1:-}" != "--run" && "${1:-}" != "--diagnostics" ]]; then
     if [[ "$ACTION" == "diagnostics" ]]; then
         exec "$0" --diagnostics
     elif [[ "$ACTION" == "drivers" ]]; then
-        exec python3 /usr/local/bin/meles_glass_center.py
+        TARGET="/usr/local/bin/meles_glass_center.py"
+        if [[ -x "$TARGET" && "$(head -c 4 "$TARGET" 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n')" == "7f454c46" ]]; then
+            exec "$TARGET"
+        fi
+        exec python3 "$TARGET"
     fi
 
     if [[ "$EUID" -eq 0 ]]; then

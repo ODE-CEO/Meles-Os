@@ -27,8 +27,14 @@ USER_HOME=$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6 || echo "$HOM
 
 if [ "$EUID" -eq 0 ]; then
     mkdir -p "$HEDEF_SHARE"
-    cp "$ASIL_DIZIN/meles_kurulum_ui.py" "$HEDEF_SHARE/meles_kurulum_ui.py"
-    cp "$ASIL_DIZIN/meles_kurulum_backend.sh" "$HEDEF_SHARE/meles_kurulum_backend.sh"
+    for f in meles_kurulum_ui.py meles_kurulum_backend.sh; do
+        if [ -f "$ASIL_DIZIN/$f" ]; then
+            cp "$ASIL_DIZIN/$f" "$HEDEF_SHARE/$f"
+        elif [ ! -f "$HEDEF_SHARE/$f" ]; then
+            echo "[HATA] Gerekli kurulum dosyası bulunamadı: $ASIL_DIZIN/$f" >&2
+            exit 1
+        fi
+    done
     [ -f "$ASIL_DIZIN/meleslogo.png" ] && cp "$ASIL_DIZIN/meleslogo.png" "$HEDEF_SHARE/meleslogo.png"
     chmod 0755 "$HEDEF_SHARE/meles_kurulum_ui.py" "$HEDEF_SHARE/meles_kurulum_backend.sh"
 
@@ -37,7 +43,11 @@ if [ "$EUID" -eq 0 ]; then
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"
 export QT_XCB_GL_INTEGRATION="${QT_XCB_GL_INTEGRATION:-none}"
 export QT_STYLE_OVERRIDE="${QT_STYLE_OVERRIDE:-Fusion}"
-exec python3 /usr/local/share/meles_kurulum/meles_kurulum_ui.py "$@"
+TARGET="/usr/local/share/meles_kurulum/meles_kurulum_ui.py"
+if [ -x "$TARGET" ] && [ "$(head -c 4 "$TARGET" 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n')" = "7f454c46" ]; then
+    exec "$TARGET" "$@"
+fi
+exec python3 "$TARGET" "$@"
 EOF
     chmod 0755 "$HEDEF_BIN/meles-kurulum"
 

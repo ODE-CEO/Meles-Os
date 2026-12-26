@@ -12,6 +12,31 @@ import subprocess
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout,
                              QVBoxLayout, QPushButton, QLabel, QStackedWidget, QFrame)
 from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QColor, QPalette
+
+
+def apply_dark_palette(app=None):
+    app = app or QApplication.instance()
+    if app is None:
+        return
+    pal = QPalette()
+    pal.setColor(QPalette.Window, QColor("#000000"))
+    pal.setColor(QPalette.WindowText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Base, QColor("#0a0a0a"))
+    pal.setColor(QPalette.AlternateBase, QColor("#141414"))
+    pal.setColor(QPalette.ToolTipBase, QColor("#0a0a0a"))
+    pal.setColor(QPalette.ToolTipText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Text, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Button, QColor("#0f0f0f"))
+    pal.setColor(QPalette.ButtonText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.BrightText, QColor("#ffffff"))
+    pal.setColor(QPalette.Highlight, QColor("#e5e5e5"))
+    pal.setColor(QPalette.HighlightedText, QColor("#000000"))
+    pal.setColor(QPalette.Disabled, QPalette.WindowText, QColor("#666666"))
+    pal.setColor(QPalette.Disabled, QPalette.Text, QColor("#666666"))
+    pal.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#666666"))
+    app.setPalette(pal)
+
 
 def get_backend_script():
     # 1. Öncelik: Sistem genelindeki kurulu binary
@@ -32,6 +57,7 @@ BASH_SCRIPT = get_backend_script()
 class MelesControlCenter(QMainWindow):
     def __init__(self):
         super().__init__()
+        apply_dark_palette()
         self.setWindowTitle("Meles OS Kontrol Merkezi")
         self.resize(950, 650)
         self.initUI()
@@ -232,11 +258,22 @@ class MelesControlCenter(QMainWindow):
             background-color: #1E90FF;
             color: #FFFFFF;
         }
+        QLabel {
+            background-color: transparent;
+        }
+        QDialog, QMessageBox {
+            background-color: #121212;
+            color: #f5f5f5;
+        }
+        QMessageBox QLabel {
+            color: #f5f5f5;
+        }
         """
         self.setStyleSheet(style_sheet)
 
 if __name__ == '__main__':
     app = QApplication(sys.argv)
+    apply_dark_palette(app)
     window = MelesControlCenter()
     window.show()
     sys.exit(app.exec_())

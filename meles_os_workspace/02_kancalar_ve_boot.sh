@@ -6,17 +6,47 @@ echo ">>> [6/11] Sistem kancaları (Hooks) oluşturuluyor..."
 mkdir -p config/hooks/normal
 
 # Optional gaming packages are installed only when selected in Meles Kurulum.
-rm -f config/hooks/normal/00-multiarch-wine-gaming.hook.chroot
-
-MELES_MASAUSTU="${MELES_MASAUSTU:-gnome}"
+# i386 multiarch is added on the target only if a selected package needs it.
+rm -f config/hooks/normal/00-multiarch-wine-gaming.hook.chroot \
+      config/hooks/normal/00-multiarch-wine.hook.chroot
 
 # Kanca 2: Wayland'i Kapatıp X11 Zorlama (GNOME/GDM3)
-# Kanca 2b: Otomatik oturum açma (GNOME/GDM3, KDE/SDDM veya XFCE/LightDM)
-if [ "$MELES_MASAUSTU" = "kde" ]; then
-    rm -f config/hooks/normal/01-disable-wayland.hook.chroot
-    cat << 'HOOKEOF' > config/hooks/normal/01-enable-autologin.hook.chroot
+cat << 'HOOKEOF' > config/hooks/normal/01-disable-wayland.hook.chroot
 #!/bin/sh
-# KDE Plasma için SDDM: X11 oturumu ve otomatik giriş (meles / Plasma X11)
+mkdir -p /etc/gdm3
+for CONF in /etc/gdm3/daemon.conf /etc/gdm3/custom.conf; do
+    touch "$CONF"
+    sed -i '/^WaylandEnable=/d; /^#WaylandEnable=/d' "$CONF"
+    if grep -q '^\[daemon\]' "$CONF"; then
+        sed -i '/^\[daemon\]/a WaylandEnable=false' "$CONF"
+    else
+        printf '\n[daemon]\nWaylandEnable=false\n' >> "$CONF"
+    fi
+done
+HOOKEOF
+chmod +x config/hooks/normal/01-disable-wayland.hook.chroot
+
+# Kanca 2b: Masaüstü oturum yöneticileri (canlı ISO varsayılanı GNOME/gdm3;
+# hedef sistemde seçilen masaüstüne göre Meles kurulum motoru etkinleştirir)
+cat << 'HOOKEOF' > config/hooks/normal/01-enable-autologin.hook.chroot
+#!/bin/sh
+# GNOME / GDM3 (canlı varsayılan; Debian gdm3 birincil olarak daemon.conf okur)
+mkdir -p /etc/gdm3
+for CONF in /etc/gdm3/daemon.conf /etc/gdm3/custom.conf; do
+    touch "$CONF"
+    sed -i '/^AutomaticLoginEnable=/d; /^AutomaticLogin=/d; /^TimedLoginEnable=/d; /^TimedLogin=/d; /^TimedLoginDelay=/d' "$CONF"
+    if grep -q '^\[daemon\]' "$CONF"; then
+        sed -i '/^\[daemon\]/a AutomaticLoginEnable=true\nAutomaticLogin=meles' "$CONF"
+    else
+        cat >> "$CONF" << 'GDM_EOF'
+[daemon]
+AutomaticLoginEnable=true
+AutomaticLogin=meles
+GDM_EOF
+    fi
+done
+
+# KDE Plasma / SDDM (kurulumda KDE seçilirse etkinleştirilir)
 mkdir -p /etc/sddm.conf.d
 cat > /etc/sddm.conf.d/10-meles.conf << 'SDDM_EOF'
 [Autologin]
@@ -31,13 +61,8 @@ Numlock=on
 [Theme]
 Current=meles
 SDDM_EOF
-HOOKEOF
-    chmod +x config/hooks/normal/01-enable-autologin.hook.chroot
-elif [ "$MELES_MASAUSTU" = "xfce" ]; then
-    rm -f config/hooks/normal/01-disable-wayland.hook.chroot
-    cat << 'HOOKEOF' > config/hooks/normal/01-enable-autologin.hook.chroot
-#!/bin/sh
-# XFCE için LightDM: otomatik giriş (meles / xfce) ve koyu tema
+
+# XFCE / LightDM (kurulumda XFCE seçilirse etkinleştirilir)
 mkdir -p /etc/lightdm/lightdm.conf.d
 cat > /etc/lightdm/lightdm.conf.d/10-meles.conf << 'LIGHTDM_EOF'
 [Seat:*]
@@ -58,41 +83,36 @@ position=50%,center 50%,center
 indicators=~host;~spacer;~clock;~spacer;~power
 clock-format=%H:%M
 GREETER_EOF
-HOOKEOF
-    chmod +x config/hooks/normal/01-enable-autologin.hook.chroot
-else
-    cat << 'HOOKEOF' > config/hooks/normal/01-disable-wayland.hook.chroot
-#!/bin/sh
-for CONF in /etc/gdm3/daemon.conf /etc/gdm3/custom.conf; do
-    [ -f "$CONF" ] || continue
-    sed -i '/^WaylandEnable=/d; /^#WaylandEnable=/d' "$CONF"
-    if grep -q '^\[daemon\]' "$CONF"; then
-        sed -i '/^\[daemon\]/a WaylandEnable=false' "$CONF"
-    else
-        printf '\n[daemon]\nWaylandEnable=false\n' >> "$CONF"
-    fi
-done
-HOOKEOF
-    chmod +x config/hooks/normal/01-disable-wayland.hook.chroot
 
-    cat << 'HOOKEOF' > config/hooks/normal/01-enable-autologin.hook.chroot
-#!/bin/sh
-CONF=/etc/gdm3/custom.conf
-mkdir -p /etc/gdm3
-touch "$CONF"
-sed -i '/^AutomaticLoginEnable=/d; /^AutomaticLogin=/d' "$CONF"
-if grep -q '^\[daemon\]' "$CONF"; then
-    sed -i '/^\[daemon\]/a AutomaticLoginEnable=true\nAutomaticLogin=meles' "$CONF"
-else
-    cat >> "$CONF" << 'GDM_EOF'
-[daemon]
-AutomaticLoginEnable=true
-AutomaticLogin=meles
-GDM_EOF
-fi
+# Canlı ISO varsayılanı: GNOME (gdm3). Diğer DM'ler hedef kurulumda seçilir.
+systemctl disable sddm.service lightdm.service 2>/dev/null || true
+systemctl enable gdm3.service 2>/dev/null || true
+mkdir -p /etc/X11
+echo "/usr/sbin/gdm3" > /etc/X11/default-display-manager
 HOOKEOF
-    chmod +x config/hooks/normal/01-enable-autologin.hook.chroot
+chmod +x config/hooks/normal/01-enable-autologin.hook.chroot
+
+# Kanca 2c: gnome-keyring PAM ve oturum bileşenlerini etkinleştir
+cat << 'HOOKEOF' > config/hooks/normal/01b-gnome-keyring.hook.chroot
+#!/bin/sh
+# gnome-keyring PAM, D-Bus ve systemd kullanıcı servisleri üzerinden çalışır.
+# GDM otomatik oturumunda gnome-session'ın XDG autostart ile başlattığı
+# app-gnome-gnome-keyring-*.scope işleri başarısız olduğu için bu girişleri
+# devre dışı bırakıp servisi systemd/PAM üzerinden etkinleştiriyoruz.
+if [ -f /usr/share/pam-configs/gnome-keyring ]; then
+    DEBIAN_FRONTEND=noninteractive pam-auth-update --enable gnome-keyring >/dev/null 2>&1 || true
 fi
+for desktop_file in /etc/xdg/autostart/gnome-keyring-*.desktop; do
+    [ -f "$desktop_file" ] || continue
+    sed -i '/^Hidden=/d; /^X-GNOME-Autostart-enabled=/d' "$desktop_file"
+    printf '\nHidden=true\nX-GNOME-Autostart-enabled=false\n' >> "$desktop_file"
+done
+# Eski/bozuk kullanıcı scope artıklarını temizle
+rm -rf /run/user/*/systemd/transient/app-gnome-gnome*keyring*.scope 2>/dev/null || true
+systemctl --global enable gnome-keyring-daemon.socket 2>/dev/null || true
+systemctl --global enable gnome-keyring-daemon.service 2>/dev/null || true
+HOOKEOF
+chmod +x config/hooks/normal/01b-gnome-keyring.hook.chroot
 
 # Kanca 3: PipeWire Otomatik Başlatma
 cat << 'HOOKEOF' > config/hooks/normal/02-enable-pipewire.hook.chroot
@@ -106,8 +126,7 @@ chmod +x config/hooks/normal/02-enable-pipewire.hook.chroot
 # Kanca 4: Plymouth Font Ve Çevre Hazırlığı
 cat << 'HOOKEOF' > config/hooks/normal/03-configure-plymouth-env.hook.chroot
 #!/bin/sh
-apt-get update -qq || true
-apt-get install -y fonts-dejavu-core plymouth-label || true
+# fonts-dejavu-core ve plymouth-label canli paket listesinde kuruludur.
 mkdir -p /usr/share/plymouth/themes/meles
 HOOKEOF
 chmod +x config/hooks/normal/03-configure-plymouth-env.hook.chroot
@@ -148,20 +167,23 @@ chmod 0755 config/includes.chroot/usr/local/sbin/meles-bsod.sh
 
 cat << 'BSOD_SERVICE_EOF' > config/includes.chroot/etc/systemd/system/meles-bsod.service
 [Unit]
-Description=Meles OS boot failure diagnostics
+Description=Meles Ayarlar ve Kurtarma Menüsü - acil durum hata ekranı
 After=systemd-journald.service
 Before=emergency.service
 ConditionPathExists=/usr/local/sbin/meles-bsod.sh
 
 [Service]
 Type=oneshot
+ExecStartPre=-/bin/plymouth quit
 ExecStart=/usr/local/sbin/meles-bsod.sh
-StandardInput=tty
+StandardInput=tty-force
 StandardOutput=tty
 StandardError=tty
 TTYPath=/dev/tty1
 TTYReset=yes
-TimeoutStartSec=40
+TTYVHangup=yes
+KillMode=process
+TimeoutSec=0
 BSOD_SERVICE_EOF
 
 cat << 'BSOD_TARGET_EOF' > config/includes.chroot/etc/systemd/system/emergency.target.d/meles-bsod.conf
@@ -172,13 +194,207 @@ BSOD_TARGET_EOF
 # ==============================================================================
 # KURTARMA MENÜSÜ (GRUB ve ISOLINUX'taki "Kurtarma menüsüne git" seçeneği)
 # ==============================================================================
-mkdir -p config/includes.chroot/usr/local/sbin
-cp "$ASIL_DIZIN/meles-kurtarma.sh" config/includes.chroot/usr/local/sbin/meles-kurtarma.sh
-chmod 0755 config/includes.chroot/usr/local/sbin/meles-kurtarma.sh
+mkdir -p config/includes.chroot/usr/local/sbin \
+         config/includes.chroot/usr/local/share/meles-kurtarma \
+         config/includes.chroot/usr/local/src/meles-kurtarma
+for dosya in meles-kurtarma.sh meles-kurtarma-islem.sh meles-kurtarma-launcher.sh; do
+    if [ ! -f "$ASIL_DIZIN/$dosya" ]; then
+        echo "Kurtarma menüsü kaynağı bulunamadı: $dosya" >&2
+        exit 1
+    fi
+    cp "$ASIL_DIZIN/$dosya" "config/includes.chroot/usr/local/sbin/$dosya"
+    chmod 0755 "config/includes.chroot/usr/local/sbin/$dosya"
+done
+for dosya in meles-kurtarma-x.sh; do
+    if [ ! -f "$ASIL_DIZIN/$dosya" ]; then
+        echo "Kurtarma menüsü kaynağı bulunamadı: $dosya" >&2
+        exit 1
+    fi
+    cp "$ASIL_DIZIN/$dosya" "config/includes.chroot/usr/local/share/meles-kurtarma/$dosya"
+    chmod 0755 "config/includes.chroot/usr/local/share/meles-kurtarma/$dosya"
+done
+if [ ! -f "$ASIL_DIZIN/meles-kurtarma-ui.cpp" ]; then
+    echo "Kurtarma menüsü C++/Qt5 kaynağı bulunamadı: meles-kurtarma-ui.cpp" >&2
+    exit 1
+fi
+cp "$ASIL_DIZIN/meles-kurtarma-ui.cpp" \
+    config/includes.chroot/usr/local/src/meles-kurtarma/meles-kurtarma-ui.cpp
+chmod 0644 config/includes.chroot/usr/local/src/meles-kurtarma/meles-kurtarma-ui.cpp
+
+# Görsel kurtarma menüsü (C++/Qt5) derleme kancası. Python kullanılmaz.
+cat << 'KURTARMA_BUILD_HOOK_EOF' > config/hooks/normal/09-derle-kurtarma-ui.hook.chroot
+#!/bin/sh
+set -e
+echo "[HOOK] Meles Ayarlar ve Kurtarma Menüsü (C++/Qt5) derleniyor..."
+SRC=/usr/local/src/meles-kurtarma/meles-kurtarma-ui.cpp
+OUT=/usr/local/share/meles-kurtarma/meles-kurtarma-ui
+if [ ! -f "$SRC" ]; then
+    echo "HATA: Kurtarma menüsü kaynağı bulunamadı: $SRC" >&2
+    exit 1
+fi
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists Qt5Widgets 2>/dev/null; then
+    CFLAGS="$(pkg-config --cflags Qt5Widgets)"
+    LIBS="$(pkg-config --libs Qt5Widgets)"
+else
+    QT=/usr/include/x86_64-linux-gnu/qt5
+    CFLAGS="-I$QT -I$QT/QtCore -I$QT/QtGui -I$QT/QtWidgets"
+    LIBS="-lQt5Widgets -lQt5Gui -lQt5Core"
+fi
+mkdir -p "$(dirname "$OUT")"
+# shellcheck disable=SC2086
+g++ -std=c++14 -O2 -fPIC -s -Wall -Wextra -Wno-unused-parameter \
+    "$SRC" $CFLAGS $LIBS -o "$OUT"
+chmod 0755 "$OUT"
+test -x "$OUT"
+rm -f "$SRC"
+echo "[HOOK] Görsel kurtarma menüsü derlendi (makine kodu) ve kaynak temizlendi: $OUT"
+KURTARMA_BUILD_HOOK_EOF
+chmod 0755 config/hooks/normal/09-derle-kurtarma-ui.hook.chroot
+
+# Meles .sh ve .py betiklerini yerel makine kodu (ELF) olarak derleyen kanca.
+# Kaynak kodları imaj içinde düz metin olarak bırakmamak için derleme sonrası
+# doğrulanmış ikili çıktıları yerlerine koyar.
+cat << 'BIN_BUILD_HOOK_EOF' > config/hooks/normal/97-derle-meles-ikili.hook.chroot
+#!/bin/sh
+# ==============================================================================
+# MELES OS - .sh VE .py BETİKLERİNİ MAKİNE KODU (ELF) OLARAK DERLEME KANCASI
+# ==============================================================================
+echo "[HOOK-97] Meles betikleri yerel makine koduna (ELF) derleniyor..."
+
+HEDEF_DIZINLER="/usr/local/bin /usr/local/sbin /usr/local/share/meles_kurulum /usr/local/share/meles_karsilama /usr/local/share/meles-kurtarma /usr/local/share/meles_gorunum"
+REF_LIST="/tmp/meles_elf_refs.$$"
+: > "$REF_LIST"
+
+# 1) .sh betiklerini shc ile ELF ikili dosyasına derle
+if command -v shc >/dev/null 2>&1; then
+    for dir in $HEDEF_DIZINLER; do
+        [ -d "$dir" ] || continue
+        find "$dir" -maxdepth 2 -type f -name '*.sh' | while IFS= read -r f; do
+            case "$f" in
+                *.x|*.x.c) continue ;;
+            esac
+            if shc -r -f "$f" -o "${f}.bin" >/dev/null 2>&1 && [ -x "${f}.bin" ]; then
+                rm -f "${f}.x.c" "${f}.bin.x.c"
+                mv -f "${f}.bin" "$f"
+                chmod 0755 "$f"
+                printf '%s\n' "$f" >> "$REF_LIST"
+                echo "[HOOK-97] SH -> ELF: $f"
+            else
+                rm -f "${f}.bin" "${f}.x.c" "${f}.bin.x.c"
+                echo "[HOOK-97] UYARI: shc derlemesi atlandi: $f"
+            fi
+        done
+    done
+else
+    echo "[HOOK-97] UYARI: shc bulunamadı; .sh derlemesi atlanıyor."
+fi
+
+# 2) .py dosyalarını Cython (--embed) + gcc ile ELF makine koduna derle
+# import edilen yardımcı modüller .pyc olarak derlenir; diğerleri ELF yapılır.
+if command -v cython3 >/dev/null 2>&1 && command -v gcc >/dev/null 2>&1 && command -v python3-config >/dev/null 2>&1; then
+    PY_CFLAGS="$(python3-config --cflags --embed 2>/dev/null || python3-config --cflags 2>/dev/null || true)"
+    PY_LDFLAGS="$(python3-config --ldflags --embed 2>/dev/null || python3-config --ldflags 2>/dev/null || true)"
+    for dir in $HEDEF_DIZINLER; do
+        [ -d "$dir" ] || continue
+        find "$dir" -maxdepth 2 -type f -name '*.py' | while IFS= read -r f; do
+            base="$(basename "$f")"
+            if [ "$base" = "meles_medya_cikar.py" ] || [ "$base" = "ui_driver.py" ] || [ "$base" = "__init__.py" ]; then
+                if python3 -m compileall -q -b "$f" >/dev/null 2>&1 && [ -f "${f%py}pyc" ]; then
+                    rm -f "$f"
+                    echo "[HOOK-97] PY (modül) -> PYC: ${f%py}pyc"
+                fi
+                continue
+            fi
+            # PyQt5 arayüzleri ve __file__ kullanan betikler Cython --embed ile
+            # ELF'e çevrildiğinde __file__ tanımsız kalır (NameError) ve bazı
+            # başlatıcılar bunları 'python3 dosya.py' ile çağırdığı için bozulur.
+            # Bu dosyalar güvenli biçimde Python kaynağı olarak bırakılır.
+            if grep -qE 'PyQt5|__file__' "$f" 2>/dev/null; then
+                echo "[HOOK-97] PY -> PY (PyQt5/__file__; ELF derlemesi atlandi): $f"
+                continue
+            fi
+            tmpc="${f%.py}.c"
+            tmpbin="${f%.py}.elf"
+            tmpsrc="$f"
+            base_noext="${base%.py}"
+            # Tire (-) iceren dosya adlari Cython modul adi olamayacagindan gecici kopya kullan
+            if printf '%s' "$base_noext" | grep -q '-'; then
+                safe_name="$(printf '%s' "$base_noext" | tr '-' '_')"
+                tmpsrc="$(dirname "$f")/${safe_name}.py"
+                tmpc="$(dirname "$f")/${safe_name}.c"
+                tmpbin="$(dirname "$f")/${safe_name}.elf"
+                cp -f "$f" "$tmpsrc"
+            fi
+            if cython3 -3 --embed -o "$tmpc" "$tmpsrc" >/dev/null 2>&1 && \
+               # shellcheck disable=SC2086
+               gcc -O2 -s "$tmpc" $PY_CFLAGS $PY_LDFLAGS -o "$tmpbin" >/dev/null 2>&1 && \
+               [ -x "$tmpbin" ]; then
+                rm -f "$tmpc"
+                [ "$tmpsrc" != "$f" ] && rm -f "$tmpsrc"
+                mv -f "$tmpbin" "$f"
+                chmod 0755 "$f"
+                printf '%s\n' "$f" >> "$REF_LIST"
+                echo "[HOOK-97] PY -> ELF: $f"
+            else
+                rm -f "$tmpc" "$tmpbin"
+                [ "$tmpsrc" != "$f" ] && rm -f "$tmpsrc"
+                if python3 -m compileall -q -b "$f" >/dev/null 2>&1 && [ -f "${f%py}pyc" ]; then
+                    echo "[HOOK-97] UYARI: PY ELF derlenemedi, PYC uretildi: ${f%py}pyc"
+                else
+                    echo "[HOOK-97] UYARI: PY derlemesi atlandi: $f"
+                fi
+            fi
+        done
+    done
+else
+    echo "[HOOK-97] UYARI: cython3/gcc/python3-config eksik; sadece compileall çalıştırılıyor."
+    for dir in $HEDEF_DIZINLER; do
+        [ -d "$dir" ] || continue
+        python3 -m compileall -q -b "$dir" >/dev/null 2>&1 || true
+    done
+fi
+
+# 3) ELF'e dönüştürülen dosyaları 'python3 <dosya>' / 'bash <dosya>' ile çağıran
+# .desktop ve metin wrapper dosyalarını doğrudan ikiliyi çalıştıracak şekilde güncelle.
+# 'file' komutu yüklü olmasa bile çalışması için ELF başlık baytını doğrudan kontrol et.
+is_text_file() {
+    [ -f "$1" ] || return 1
+    case "$(head -c 4 "$1" 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n')" in
+        7f454c46) return 1 ;;
+    esac
+    grep -Iq . "$1" 2>/dev/null
+}
+
+if [ -s "$REF_LIST" ]; then
+    while IFS= read -r target; do
+        [ -n "$target" ] || continue
+        esc="$(printf '%s' "$target" | sed 's/[\/&]/\\&/g')"
+        for ddir in /usr/share/applications /etc/skel/Desktop /etc/skel/Masaüstü /etc/xdg/autostart /usr/local/bin; do
+            [ -d "$ddir" ] || continue
+            find "$ddir" -maxdepth 2 -type f \( -name '*.desktop' -o -name 'meles-*' \) | while IFS= read -r ref; do
+                is_text_file "$ref" || continue
+                sed -i "s|python3[[:space:]]\+${esc}|${esc}|g; s|bash[[:space:]]\+${esc}|${esc}|g" "$ref" 2>/dev/null || true
+            done
+        done
+    done < "$REF_LIST"
+fi
+rm -f "$REF_LIST"
+
+# meles-medya-cikar wrapper'ini .pyc dosyasina gore guncelle (kaynak .py silinmis olabilir)
+if [ -f /usr/local/bin/meles-medya-cikar ] && [ ! -f /usr/local/share/meles_kurulum/meles_medya_cikar.py ] && [ -f /usr/local/share/meles_kurulum/meles_medya_cikar.pyc ]; then
+    if is_text_file /usr/local/bin/meles-medya-cikar; then
+        sed -i 's|meles_medya_cikar\.py|meles_medya_cikar.pyc|g' /usr/local/bin/meles-medya-cikar 2>/dev/null || true
+    fi
+fi
+
+echo "[HOOK-97] Makine kodu derleme adımı tamamlandı."
+exit 0
+BIN_BUILD_HOOK_EOF
+chmod 0755 config/hooks/normal/97-derle-meles-ikili.hook.chroot
 
 cat << 'RECOVERY_SERVICE_EOF' > config/includes.chroot/etc/systemd/system/meles-recovery.service
 [Unit]
-Description=Meles OS Kurtarma Menüsü
+Description=Meles Ayarlar ve Kurtarma Menüsü
 ConditionKernelCommandLine=meles_mode=recovery
 After=local-fs.target plymouth-quit.service
 Before=getty@tty1.service
@@ -186,13 +402,14 @@ Before=getty@tty1.service
 [Service]
 Type=oneshot
 ExecStartPre=-/bin/plymouth quit
-ExecStart=/usr/local/sbin/meles-kurtarma.sh
+ExecStart=/usr/local/sbin/meles-kurtarma-launcher.sh
 StandardInput=tty-force
 StandardOutput=tty
 StandardError=tty
 TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes
+KillMode=process
 TimeoutSec=0
 
 [Install]
@@ -202,6 +419,98 @@ RECOVERY_SERVICE_EOF
 mkdir -p config/includes.chroot/etc/systemd/system/multi-user.target.wants
 ln -sfn ../meles-recovery.service \
     config/includes.chroot/etc/systemd/system/multi-user.target.wants/meles-recovery.service
+
+# ==============================================================================
+# KERNEL PANIC / OOM / AŞIRI RAM-CPU YÜKÜ: MOR-MAVİ BSOD VE KURTARMA AKIŞI
+# ==============================================================================
+for _betik in meles-hata-denetle.sh meles-bsod-tetikle.sh meles-kapatma-temizle.sh; do
+    if [ ! -f "$ASIL_DIZIN/$_betik" ]; then
+        echo "Hata/BSOD betiği bulunamadı: $_betik" >&2
+        exit 1
+    fi
+    cp "$ASIL_DIZIN/$_betik" "config/includes.chroot/usr/local/sbin/$_betik"
+    chmod 0755 "config/includes.chroot/usr/local/sbin/$_betik"
+done
+unset _betik
+if [ ! -f "$ASIL_DIZIN/meles_bekci.sh" ]; then
+    echo "Sistem bekçisi kaynağı bulunamadı: meles_bekci.sh" >&2
+    exit 1
+fi
+cp "$ASIL_DIZIN/meles_bekci.sh" config/includes.chroot/usr/local/sbin/meles-bekci
+chmod 0755 config/includes.chroot/usr/local/sbin/meles-bekci
+
+mkdir -p config/includes.chroot/etc/systemd/system/multi-user.target.wants
+
+# Açılışta önceki oturumun hata kaydını denetler; hata varsa BSOD ekranını
+# gösterip Meles Ayarlar ve Kurtarma Menüsü'ne yönlendirir. Hata yoksa hızla çıkar.
+cat << 'BOOT_BSOD_EOF' > config/includes.chroot/etc/systemd/system/meles-bsod-boot.service
+[Unit]
+Description=Meles Ayarlar ve Kurtarma Menüsü - açılış hata denetimi ve BSOD
+After=local-fs.target systemd-journald.service systemd-remount-fs.service
+Before=display-manager.service getty@tty1.service
+ConditionKernelCommandLine=!meles_mode=recovery
+ConditionKernelCommandLine=!meles_mode=live
+ConditionKernelCommandLine=!meles_mode=install
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/meles-hata-denetle.sh
+ExecStart=/usr/local/sbin/meles-bsod-tetikle.sh --baslangic
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+KillMode=process
+TimeoutSec=0
+
+[Install]
+WantedBy=multi-user.target
+BOOT_BSOD_EOF
+
+ln -sfn ../meles-bsod-boot.service \
+    config/includes.chroot/etc/systemd/system/multi-user.target.wants/meles-bsod-boot.service
+
+# Oturum boyunca RAM/CPU/PSI, OOM ve kernel panic izler; normal kapanmada
+# açık oturum işaretini siler, beklenmeyen kapanmada silinmediği için sonraki
+# açılışta BSOD tetiklenir.
+cat << 'BEKCI_SERVICE_EOF' > config/includes.chroot/etc/systemd/system/meles-bekci.service
+[Unit]
+Description=Meles sistem bekçisi (RAM/CPU/OOM/panik izleme ve BSOD)
+After=meles-bsod-boot.service network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/meles-bekci
+ExecStop=/usr/local/sbin/meles-kapatma-temizle.sh
+Restart=on-failure
+RestartSec=5
+KillMode=process
+
+[Install]
+WantedBy=graphical.target
+BEKCI_SERVICE_EOF
+
+mkdir -p config/includes.chroot/etc/systemd/system/graphical.target.wants
+ln -sfn ../meles-bekci.service \
+    config/includes.chroot/etc/systemd/system/graphical.target.wants/meles-bekci.service
+
+# Önceki açılışın kernel panic/OOM günlüklerinin okunabilmesi için kalıcı
+# journal ve çekirdek panic davranışı.
+cat << 'JOURNAL_HOOK_EOF' > config/hooks/normal/16-meles-journal-panic.hook.chroot
+#!/bin/sh
+mkdir -p /var/log/journal /etc/sysctl.d
+if command -v systemd-tmpfiles >/dev/null 2>&1; then
+    systemd-tmpfiles --create --prefix /var/log/journal >/dev/null 2>&1 || true
+fi
+cat > /etc/sysctl.d/90-meles-panic.conf << 'SYSCTL_EOF'
+kernel.panic = 10
+kernel.panic_on_oops = 1
+SYSCTL_EOF
+exit 0
+JOURNAL_HOOK_EOF
+chmod 0755 config/hooks/normal/16-meles-journal-panic.hook.chroot
 
 # ==============================================================================
 # KIOSK KURULUM MODU (BİRLEŞMİŞ KURULUM KÖPRÜSÜ AKTİF)
@@ -241,18 +550,23 @@ rm -f "$ACTION_FILE"
 
 case "$ACTION" in
    reboot)
+       if [ -x /usr/local/bin/meles-medya-cikar ]; then
+           /usr/local/bin/meles-medya-cikar --eject >/dev/null 2>&1 || true
+       elif [ -f /usr/local/share/meles_kurulum/meles_medya_cikar.py ]; then
+           python3 /usr/local/share/meles_kurulum/meles_medya_cikar.py --eject >/dev/null 2>&1 || true
+       fi
        systemctl reboot
        ;;
    shutdown)
        systemctl poweroff
        ;;
    desktop|cancel|"")
-       if systemctl list-unit-files --type=service 2>/dev/null | awk '{print $1}' | grep -qx 'sddm.service'; then
-           systemctl start sddm.service
+       if systemctl list-unit-files --type=service 2>/dev/null | awk '{print $1}' | grep -qx 'gdm3.service'; then
+           systemctl start gdm3.service
        elif systemctl list-unit-files --type=service 2>/dev/null | awk '{print $1}' | grep -qx 'lightdm.service'; then
            systemctl start lightdm.service
        else
-           systemctl start gdm3.service
+           systemctl start sddm.service
        fi
        ;;
 esac
@@ -348,14 +662,10 @@ chmod +x config/hooks/normal/08-enable-kiosk.hook.chroot
 # ==============================================================================
 # GNOME Animasyonları, Koyu Tema ve Şeffaflık (Blur) Kilidi (GNOME görünümü)
 # ==============================================================================
-if [ "$MELES_MASAUSTU" != "gnome" ]; then
-    rm -f config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-animations.gschema.override \
-          config/hooks/normal/06-compile-animations.hook.chroot
-else
 mkdir -p config/includes.chroot/usr/share/glib-2.0/schemas
 cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-animations.gschema.override
 [org.gnome.desktop.interface]
-enable-animations=true
+enable-animations=false
 color-scheme='prefer-dark'
 gtk-theme='Adwaita-dark'
 
@@ -364,23 +674,6 @@ edge-tiling=true
 attach-modal-dialogs=true
 center-new-windows=true
 
-[org.gnome.shell.extensions.blur-my-shell]
-sigma=30
-brightness=0.60
-color=rgba(0, 0, 0, 0.40)
-noise-amount=0.00
-noise-lightness=0.00
-hacks-level=1
-blur-dash=true
-blur-overview=true
-blur-panel=true
-blur-lockscreen=true
-
-[org.gnome.shell.extensions.blur-my-shell.appfolder]
-blur=true
-
-[org.gnome.shell.extensions.blur-my-shell.panel]
-blur=true
 GSCHEMAEOF
 
 cat << 'HOOKEOF' > config/hooks/normal/06-compile-animations.hook.chroot
@@ -388,7 +681,6 @@ cat << 'HOOKEOF' > config/hooks/normal/06-compile-animations.hook.chroot
 glib-compile-schemas /usr/share/glib-2.0/schemas/
 HOOKEOF
 chmod +x config/hooks/normal/06-compile-animations.hook.chroot
-fi
 
 echo ">>> [7/11] Özel uygulamalar ve Boot animasyonu enjekte ediliyor..."
 mkdir -p config/includes.chroot/usr/share/plymouth/themes/meles

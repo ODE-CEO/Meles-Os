@@ -20,8 +20,6 @@ else
 fi
 export WORKSPACE_DIR
 
-MELES_MASAUSTU="${MELES_MASAUSTU:-gnome}"
-
 mkdir -p config/hooks/normal
 mkdir -p config/includes.chroot/usr/local/bin
 mkdir -p config/includes.chroot/usr/local/share/meles_gorunum
@@ -71,10 +69,6 @@ convert -size 960x48 xc:'#262626' -stroke '#ffffff' -strokewidth 1 \
 # ==============================================================================
 # SAĞ ALTTAN ANİMASYONLU BİLDİRİM MOTORU (GNOME EXTENSION - GNOME GÖRÜNÜMÜ)
 # ==============================================================================
-if [ "$MELES_MASAUSTU" != "gnome" ]; then
-    rm -rf config/includes.chroot/usr/share/gnome-shell/extensions/meles-notifications@melesos \
-           config/includes.chroot/usr/share/gnome-shell/extensions/meles-resource-glass@melesos
-else
 cat << 'NOTIF_META' > config/includes.chroot/usr/share/gnome-shell/extensions/meles-notifications@melesos/metadata.json
 {
   "name": "Meles Notification Position",
@@ -326,7 +320,6 @@ RESOURCE_JS
 
 # The resource overlay is intentionally excluded from the generated system.
 rm -rf config/includes.chroot/usr/share/gnome-shell/extensions/meles-resource-glass@melesos
-fi
 
 # Do not launch the legacy XFCE panel alongside the selected desktop; it
 # performs package installation during login and duplicates desktop services.
@@ -345,14 +338,19 @@ cp config/includes.chroot/etc/xdg/autostart/meles-ui.desktop \
 # ==============================================================================
 # TITANIUM ARAYÜZ MOTORLARI (PAKET KURULUM KANCASI - ÖNCELİK 08)
 # ==============================================================================
-if [ "$MELES_MASAUSTU" = "kde" ]; then
 cat << 'HOOKEOF' > config/hooks/normal/08-install-ui-deps.hook.chroot
 #!/bin/sh
-echo "[HOOK] Meles KDE Plasma arayuzu ve tema motoru hazirlaniyor..."
-apt-get update -qq || true
-apt-get install -y kde-config-gtk-style yad jq wmctrl xdotool plasma-nm dconf-cli unzip wget fonts-inter fonts-jetbrains-mono || true
+echo "[HOOK] Meles GNOME, XFCE ve KDE Plasma arayuzleri ve tema motorlari hazirlaniyor..."
+# Tum arayuz bagimliliklari canli paket listesinde kuruludur; bu kanca yalnizca
+# tema/renk semasi dosyalarini hazirlar ve ek paket indirmez.
 
-# Meles Dark renk semasi (BreezeDark tabanli, Meles mavisi vurgulu)
+# --- GNOME: Mutter Metacity Siyah Tema Uyumluluk Köprüsü ---
+mkdir -p /usr/share/themes/Adwaita-dark
+if [ -d /usr/share/themes/Adwaita/metacity-1 ]; then
+    ln -sf /usr/share/themes/Adwaita/metacity-1 /usr/share/themes/Adwaita-dark/metacity-1
+fi
+
+# --- KDE Plasma: Meles Dark renk semasi (BreezeDark tabanli, Meles mavisi vurgulu) ---
 mkdir -p /usr/share/color-schemes
 if [ -f /usr/share/color-schemes/BreezeDark.colors ]; then
     sed -e 's/^Name=.*/Name=Meles Dark/' \
@@ -363,7 +361,7 @@ if [ -f /usr/share/color-schemes/BreezeDark.colors ]; then
         > /usr/share/color-schemes/MelesDark.colors
 fi
 
-# Meles SDDM temasi (Breeze temasi tabanli; Meles logosu ve arka plani)
+# --- KDE Plasma: Meles SDDM temasi ---
 if [ -d /usr/share/sddm/themes/breeze ] && [ ! -d /usr/share/sddm/themes/meles ]; then
     cp -a /usr/share/sddm/themes/breeze /usr/share/sddm/themes/meles
 fi
@@ -382,7 +380,7 @@ SDDMTHEME_EOF
     ln -sf /usr/share/sddm/themes/meles /usr/share/sddm/themes/Meles 2>/dev/null || true
 fi
 
-# KDE Plasma baslat menusu (Kickoff) icin Meles M logosu simge temasi muhrü
+# --- Meles M logosu baslat menusu ve uygulama simgeleri ---
 LOGO_SVG="/usr/share/icons/meleslogo.svg"
 LOGO_PNG="/usr/share/icons/meleslogo.png"
 if [ -f "$LOGO_SVG" ] || [ -f "$LOGO_PNG" ]; then
@@ -400,15 +398,8 @@ if [ -f "$LOGO_SVG" ] || [ -f "$LOGO_PNG" ]; then
         gtk-update-icon-cache -f -t "$theme_dir" 2>/dev/null || true
     done
 fi
-HOOKEOF
-chmod +x config/hooks/normal/08-install-ui-deps.hook.chroot
-elif [ "$MELES_MASAUSTU" = "xfce" ]; then
-cat << 'HOOKEOF' > config/hooks/normal/08-install-ui-deps.hook.chroot
-#!/bin/sh
-echo "[HOOK] Meles Modern XFCE arayuzu ve tema paketleri hazirlaniyor..."
-apt-get update -qq || true
-apt-get install -y arc-theme xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin xfce4-notifyd papirus-icon-theme yad jq wmctrl xdotool network-manager-gnome dconf-cli unzip wget fonts-inter fonts-jetbrains-mono || true
 
+# --- XFCE: LightDM koyu Meles temasi ---
 mkdir -p /etc/lightdm/lightdm.conf.d
 cat > /etc/lightdm/lightdm-gtk-greeter.conf << 'GREETER_EOF'
 [greeter]
@@ -423,31 +414,41 @@ clock-format=%H:%M
 GREETER_EOF
 HOOKEOF
 chmod +x config/hooks/normal/08-install-ui-deps.hook.chroot
-else
-cat << 'HOOKEOF' > config/hooks/normal/08-install-ui-deps.hook.chroot
-#!/bin/sh
-echo "[HOOK] Titanium Arayüz Motoru (Dash-to-Panel, ArcMenu & Temalar) Gömülüyor..."
-apt-get update -qq || true
-apt-get install -y gnome-shell-extension-dash-to-panel gnome-shell-extension-arc-menu gnome-shell-extension-appindicator gnome-shell-extension-caffeine gnome-themes-extra yad jq wmctrl xdotool network-manager-gnome dconf-cli unzip wget fonts-inter fonts-jetbrains-mono || true
-
-# Mutter Metacity Siyah Tema Uyumluluk Köprüsü
-mkdir -p /usr/share/themes/Adwaita-dark
-if [ -d /usr/share/themes/Adwaita/metacity-1 ]; then
-    ln -sf /usr/share/themes/Adwaita/metacity-1 /usr/share/themes/Adwaita-dark/metacity-1
-fi
-HOOKEOF
-chmod +x config/hooks/normal/08-install-ui-deps.hook.chroot
-fi
 
 # ==============================================================================
 # RAM OPTİMİZASYONU
 # ==============================================================================
 cat << 'HOOKEOF' > config/hooks/normal/09-ram-optimization.hook.chroot
 #!/bin/sh
-echo "[HOOK] RAM optimizasyonlari devrede (Tracker ve Software servisleri öldürülüyor)..."
-systemctl --global mask tracker-extract-3.service tracker-miner-fs-3.service tracker-writeback-3.service evolution-source-registry.service evolution-calendar-factory.service || true
+echo "[HOOK] RAM optimizasyonlari devrede (Tracker, Evolution, Software ve Baloo devre disi)..."
+# Agir arka plan indeksleyicileri ve magaza servislerini kullanici/system genelinde kapat.
+systemctl --global mask \
+    tracker-extract-3.service tracker-miner-fs-3.service tracker-writeback-3.service \
+    tracker-miner-rss-3.service evolution-source-registry.service \
+    evolution-calendar-factory.service evolution-addressbook-factory.service \
+    evolution-alarm-notify.service gnome-software-service.service \
+    gnome-software-service 2>/dev/null || true
+systemctl mask packagekit.service >/dev/null 2>&1 || true
+
 mkdir -p /etc/xdg/autostart
-echo -e "[Desktop Entry]\nHidden=true" > /etc/xdg/autostart/gnome-software-service.desktop
+cat > /etc/xdg/autostart/gnome-software-service.desktop << 'GSAUTO_EOF'
+[Desktop Entry]
+Type=Application
+Hidden=true
+NoDisplay=true
+X-GNOME-Autostart-enabled=false
+GSAUTO_EOF
+
+# KDE Baloo dosya indekslemeyi kapat (2 GB RAM icin onemli).
+cat > /etc/xdg/baloofilerc << 'BALOO_EOF'
+[Basic Settings]
+Indexing-Enabled=false
+Only Basic Indexing=true
+
+[General]
+exclude filters=*
+BALOO_EOF
+
 cat > /etc/default/zramswap << 'ZRAM_EOF'
 ALGO=lz4
 PERCENT=10
@@ -463,48 +464,38 @@ vm.vfs_cache_pressure=50
 vm.watermark_boost_factor=15000
 vm.watermark_scale_factor=125
 SYSCTL_EOF
-systemctl enable zramswap.service earlyoom.service
+systemctl enable zramswap.service earlyoom.service >/dev/null 2>&1 || true
 HOOKEOF
 chmod +x config/hooks/normal/09-ram-optimization.hook.chroot
 
 # ==============================================================================
 # GNOME ŞEMA MÜHÜRLERİ (ARCMENU, DASH-TO-PANEL, SİSTEM KÖKÜ) - GNOME GÖRÜNÜMÜ
 # ==============================================================================
-if [ "$MELES_MASAUSTU" != "gnome" ]; then
-    rm -f config/includes.chroot/usr/share/glib-2.0/schemas/97-meles-arcmenu.gschema.override \
-          config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-dash-to-panel.gschema.override \
-          config/includes.chroot/usr/share/glib-2.0/schemas/99-meles-os.gschema.override
-else
-# MÜHÜR 1: ARCMENU (PANELİN EN SOLUNDAKİ TEK 'M' LOGOSU)
+# MÜHÜR 1: ARCMENU (MELES 'M' LOGOSU, WINDOWS DÜZENİ, ORTADAN AÇILAN MENÜ)
 cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/97-meles-arcmenu.gschema.override
 [org.gnome.shell.extensions.arcmenu]
 menu-layout='Windows'
 menu-button-icon='Custom_Icon'
+menu-button-appearance='Icon'
 custom-menu-button-icon='/usr/share/icons/meleslogo.png'
 custom-menu-button-icon-size=24.0
-arc-menu-placement='DTP'
-hotkey-open-menu=true
+position-in-panel='Center'
+force-menu-location='BottomCentered'
+menu-position-alignment=50
 menu-hotkey='Super_L'
-enable-fallback-menu-hotkey=true
-menu-theme='Dark'
-enable-menu-theme=true
-search-entry-position='Top'
-show-search-button=true
-show-frequent-apps=true
-show-pinned-apps=true
 multi-monitor=true
 distro-icon=0
+show-activities-button=false
 GSCHEMAEOF
 
 # ==============================================================================
-# MÜHÜR 2: DASH-TO-PANEL DÜZENİ (KARE BUTONLAR KAPALI - SADECE 'M' LOGOSU)
+# MÜHÜR 2: DASH-TO-PANEL DÜZENİ (ORTALANMIŞ, SADECE SİMGE GÖREV ÇUBUĞU)
 # ==============================================================================
 cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-dash-to-panel.gschema.override
 [org.gnome.shell.extensions.dash-to-panel]
 panel-position='BOTTOM'
-panel-size=30
+panel-size=32
 multi-monitors=true
-all-monitors=true
 appicon-margin=2
 appicon-padding=4
 tray-padding=6
@@ -512,13 +503,16 @@ dot-position='BOTTOM'
 trans-use-custom-bg=true
 trans-bg-color='#000000'
 trans-use-custom-opacity=true
-trans-panel-opacity=1.0
-show-apps-icon-visible=false
+trans-panel-opacity=0.96
 show-activities-button=false
-animate-appicon-hover=true
+group-apps=true
+show-favorites=true
+show-running-apps=true
 show-showdesktop-hover=true
 isolate-workspaces=false
 hide-overview-on-startup=true
+panel-element-positions-monitors-sync=true
+panel-element-positions='{"0":[{"element":"showAppsButton","visible":false,"position":"stackedTL"},{"element":"activitiesButton","visible":false,"position":"stackedTL"},{"element":"leftBox","visible":true,"position":"centered"},{"element":"taskbar","visible":true,"position":"centered"},{"element":"centerBox","visible":true,"position":"stackedBR"},{"element":"rightBox","visible":true,"position":"stackedBR"},{"element":"dateMenu","visible":true,"position":"stackedBR"},{"element":"systemMenu","visible":true,"position":"stackedBR"},{"element":"desktopButton","visible":true,"position":"stackedBR"}]}'
 GSCHEMAEOF
 
 # ==============================================================================
@@ -527,8 +521,8 @@ GSCHEMAEOF
 cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/99-meles-os.gschema.override
 [org.gnome.shell]
 disable-user-extensions=false
-enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'appindicatorsupport@rgcjonas.gmail.com', 'caffeine@patapon.info', 'meles-notifications@melesos', 'ding@rastersoft.com', 'gsconnect@andyholmes.github.io']
-favorite-apps=['org.gnome.Terminal.desktop', 'org.gnome.Nautilus.desktop', 'firefox-esr.desktop']
+enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'appindicatorsupport@rgcjonas.gmail.com', 'caffeine@patapon.info', 'meles-notifications@melesos', 'ding@rastersoft.com']
+favorite-apps=['org.gnome.Terminal.desktop', 'org.gnome.Nautilus.desktop', 'Meles_Merkez.desktop']
 
 [org.gnome.desktop.background]
 picture-uri='file:///usr/share/backgrounds/meles/arkaplan5.png'
@@ -541,9 +535,9 @@ gtk-theme='Adwaita-dark'
 color-scheme='prefer-dark'
 icon-theme='Papirus-Dark'
 cursor-theme='Adwaita'
-enable-animations=true
+enable-animations=false
 clock-format='24h'
-clock-show-seconds=true
+clock-show-seconds=false
 clock-show-date=true
 clock-show-weekday=true
 font-name='Inter 11'
@@ -587,201 +581,14 @@ cell-height-scale=1.0
 sleep-inactive-ac-type='nothing'
 sleep-inactive-battery-type='suspend'
 GSCHEMAEOF
-fi
 
 # ==============================================================================
 # KLASİK GTK AYARLARI - GNOME GÖRÜNÜMÜ (KDE ve XFCE kendi ayarlarını kullanır)
 # ==============================================================================
-if [ "$MELES_MASAUSTU" = "gnome" ]; then
-cat << 'GTKEOF' > config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini
-[Settings]
-gtk-theme-name=Adwaita-dark
-gtk-application-prefer-dark-theme=1
-gtk-icon-theme-name=Papirus-Dark
-gtk-cursor-theme-name=Adwaita
-gtk-font-name=Inter 11
-GTKEOF
-
-cat << 'GTKEOF' > config/includes.chroot/etc/skel/.config/gtk-4.0/settings.ini
-[Settings]
-gtk-theme-name=Adwaita-dark
-gtk-application-prefer-dark-theme=1
-gtk-icon-theme-name=Papirus-Dark
-gtk-cursor-theme-name=Adwaita
-gtk-font-name=Inter 11
-GTKEOF
-
-cp config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini config/includes.chroot/etc/gtk-3.0/settings.ini
-cp config/includes.chroot/etc/skel/.config/gtk-4.0/settings.ini config/includes.chroot/etc/gtk-4.0/settings.ini
-
-# ==============================================================================
-# TITANIUM ULTRA-KARE CSS MOTORU (0PX RADICAL ENFORCER)
-# ==============================================================================
-cat << 'CSSEOF' > config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css
-/* 1. TÜM WIDGET'LARIN KÖŞELERİNİ TAM KARE YAP (0PX) */
-* {
-    border-radius: 0px !important;
-    -gtk-outline-radius: 0px !important;
-}
-
-/* 2. PENCERELER, ÇERÇEVELER, DİYALOGLAR VE GÖLGELER */
-window,
-.window-frame,
-decoration,
-decoration-overlay,
-window.csd,
-window.ssd,
-dialog,
-messagedialog {
-    border-radius: 0px !important;
-    box-shadow: none !important;
-    margin: 0px !important;
-}
-
-/* 3. TÜM BAŞLIK ÇUBUKLARI ZİFİRİ SİYAH (#000000) */
-headerbar,
-.titlebar,
-window.csd headerbar,
-window.ssd headerbar.titlebar,
-window.ssd .titlebar,
-.default-decoration,
-headerbar.default-decoration,
-window.ssd decoration {
-    background: #000000 !important;
-    background-color: #000000 !important;
-    background-image: none !important;
-    color: #ffffff !important;
-    border-radius: 0px !important;
-    border-bottom: 1px solid #1e293b !important;
-    box-shadow: none !important;
-}
-
-headerbar:backdrop,
-.titlebar:backdrop,
-window.csd headerbar:backdrop,
-window.ssd headerbar.titlebar:backdrop,
-window.ssd .titlebar:backdrop {
-    background: #000000 !important;
-    background-color: #000000 !important;
-    background-image: none !important;
-    color: #94a3b8 !important;
-    border-radius: 0px !important;
-    border-bottom: 1px solid #1e293b !important;
-}
-
-headerbar .title,
-.titlebar .title,
-window.ssd headerbar.titlebar .title {
-    color: #ffffff !important;
-    font-weight: bold !important;
-}
-
-/* 4. BAŞLIK ÇUBUĞU BUTONLARI (KAPAT, KÜÇÜLT, BÜYÜT) */
-headerbar button,
-.titlebar button,
-window.ssd headerbar.titlebar button,
-windowcontrols button {
-    background: transparent !important;
-    background-color: transparent !important;
-    background-image: none !important;
-    color: #ffffff !important;
-    border-radius: 0px !important;
-    border: none !important;
-    box-shadow: none !important;
-    padding: 4px 8px !important;
-    min-height: 24px !important;
-    min-width: 24px !important;
-}
-
-headerbar button:hover,
-.titlebar button:hover,
-windowcontrols button:hover {
-    background-color: #1e293b !important;
-    color: #38bdf8 !important;
-}
-
-headerbar button.close:hover,
-.titlebar button.close:hover,
-windowcontrols button.close:hover {
-    background-color: #e11d48 !important;
-    color: #ffffff !important;
-}
-
-/* 5. TÜM BUTONLAR, GİRİŞ KUTULARI VE ARAYÜZ ELEMANLARI (0PX) */
-button,
-entry,
-spinbutton,
-combobox,
-combobox button,
-search-entry,
-switch,
-switch slider,
-scale,
-scale slider,
-scale trough,
-progressbar,
-progressbar progress,
-levelbar block,
-scrollbar slider {
-    border-radius: 0px !important;
-    box-shadow: none !important;
-}
-
-/* 6. LİBADWAİTA KARTLARI, LİSTELER VE SEKMELER */
-.card,
-.boxed-list,
-list,
-row,
-preferencesgroup,
-preferencespage,
-preferencesrow,
-view,
-notebook,
-notebook > header,
-notebook > header > tabs > tab {
-    border-radius: 0px !important;
-    box-shadow: none !important;
-}
-
-/* 7. MENÜLER, SAĞ TIK, POPOVER VE ARAÇ İPUÇLARI */
-menu,
-menuitem,
-.popup,
-tooltip,
-popover,
-popover.menu,
-popover.background {
-    background-color: #0b0f19 !important;
-    border: 1px solid #1e293b !important;
-    border-radius: 0px !important;
-    box-shadow: none !important;
-    color: #f8fafc !important;
-}
-CSSEOF
-
-# CSS Zırhını tüm GTK3 ve GTK4 sistem dizinlerine yay
-cp config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css config/includes.chroot/etc/skel/.config/gtk-4.0/gtk.css
-cp config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css config/includes.chroot/etc/gtk-3.0/gtk.css
-cp config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css config/includes.chroot/etc/gtk-4.0/gtk.css
-
-# GTK themes stay under the user's control; system CSS and per-user settings
-# were overriding theme choices made later in Meles İnce Ayar.
-rm -f \
-    config/includes.chroot/etc/skel/.config/gtk-3.0/settings.ini \
-    config/includes.chroot/etc/skel/.config/gtk-4.0/settings.ini \
-    config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css \
-    config/includes.chroot/etc/skel/.config/gtk-4.0/gtk.css \
-    config/includes.chroot/etc/gtk-3.0/settings.ini \
-    config/includes.chroot/etc/gtk-4.0/settings.ini \
-    config/includes.chroot/etc/gtk-3.0/gtk.css \
-    config/includes.chroot/etc/gtk-4.0/gtk.css
-fi
-
 # ==============================================================================
 # KDE PLASMA GÖRÜNÜMÜ (MELES TEMASI, SDDM, İLK AÇILIŞ) - KDE GÖRÜNÜMÜ
 # ==============================================================================
-if [ "$MELES_MASAUSTU" = "kde" ]; then
-    mkdir -p config/includes.chroot/etc/skel/.config/gtk-3.0
+mkdir -p config/includes.chroot/etc/skel/.config/gtk-3.0
     mkdir -p config/includes.chroot/etc/skel/.config/gtk-4.0
 
     cat << 'KDEGLOBALS_EOF' > config/includes.chroot/etc/skel/.config/kdeglobals
@@ -833,6 +640,8 @@ GTKKDE_EOF
     cat << 'KDEILK_EOF' > config/includes.chroot/usr/local/bin/meles-kde-ilk-ayar.sh
 #!/bin/bash
 # İlk KDE oturumunda Meles renk şemasını, Plasma temasını ve duvar kağıdını uygular.
+# Meles Aqua kendi ayrı KDE Plasma oturum düzenine sahiptir; burada çalışmaz.
+[ "${MELES_MACOS_SESSION:-0}" = "1" ] && exit 0
 FLAG="$HOME/.config/meles-kde-ilk-ayar.done"
 [ -e "$FLAG" ] && exit 0
 mkdir -p "$HOME/.config"
@@ -859,7 +668,60 @@ fi
 MELES_START_ICON="/usr/share/icons/meleslogo.svg"
 [ -f "$MELES_START_ICON" ] || MELES_START_ICON="/usr/share/icons/meleslogo.png"
 if [ -f "$MELES_START_ICON" ]; then
-    PLASMA_JS="var p=panels();for(var i=0;i<p.length;i++){var w=p[i].widgets();for(var j=0;j<w.length;j++){if(w[j].type=='org.kde.plasma.kickoff'||w[j].type=='org.kde.plasma.kicker'||w[j].type=='org.kde.plasma.kickerdash'){w[j].currentConfigGroup=['General'];w[j].writeConfig('icon','$MELES_START_ICON');}}}"
+    PLASMA_JS=$(cat <<'PLASMAJS_EOF'
+(function(){
+  var startIcon = "__MELES_ICON__";
+  var p = panelById(panelIds[0]);
+  if (!p) { return; }
+  var g = screenGeometry(p.screen);
+  p.location = "bottom";
+  p.alignment = "center";
+  p.height = 40;
+  p.hiding = "none";
+  p.minimumLength = g.width;
+  p.maximumLength = g.width;
+
+  function writeGeneral(w, key, val) { w.currentConfigGroup = ["General"]; w.writeConfig(key, val); }
+  function writeAppearance(w, key, val) { w.currentConfigGroup = ["Appearance"]; w.writeConfig(key, val); }
+
+  var w = p.widgets();
+  var hasSpacer = false, hasKickoff = false, hasTask = false, kickoff = null, task = null, clock = null;
+  for (var i = 0; i < w.length; i++) {
+    var t = w[i].type;
+    if (t === "org.kde.plasma.panelspacer") { hasSpacer = true; }
+    else if (t === "org.kde.plasma.kickoff" || t === "org.kde.plasma.kicker" || t === "org.kde.plasma.kickerdash") { hasKickoff = true; kickoff = w[i]; }
+    else if (t === "org.kde.plasma.icontasks" || t === "org.kde.plasma.taskmanager") { hasTask = true; task = w[i]; }
+    else if (t === "org.kde.plasma.digitalclock") { clock = w[i]; }
+  }
+
+  if (!hasSpacer || !hasKickoff || !hasTask) {
+    for (var j = w.length - 1; j >= 0; j--) { w[j].remove(); }
+    var k = p.addWidget("org.kde.plasma.kickoff");
+    writeGeneral(k, "icon", startIcon);
+    var s1 = p.addWidget("org.kde.plasma.panelspacer");
+    writeGeneral(s1, "expanding", true);
+    var it = p.addWidget("org.kde.plasma.icontasks");
+    writeGeneral(it, "fill", "false");
+    var s2 = p.addWidget("org.kde.plasma.panelspacer");
+    writeGeneral(s2, "expanding", true);
+    var tray = p.addWidget("org.kde.plasma.systemtray");
+    var clk = p.addWidget("org.kde.plasma.digitalclock");
+    writeAppearance(clk, "use24hFormat", 2);
+    writeAppearance(clk, "showSeconds", true);
+    writeAppearance(clk, "showDate", true);
+  } else {
+    writeGeneral(kickoff, "icon", startIcon);
+    writeGeneral(task, "fill", "false");
+    if (clock) {
+      writeAppearance(clock, "use24hFormat", 2);
+      writeAppearance(clock, "showSeconds", true);
+      writeAppearance(clock, "showDate", true);
+    }
+  }
+})()
+PLASMAJS_EOF
+)
+    PLASMA_JS="${PLASMA_JS/__MELES_ICON__/$MELES_START_ICON}"
     for _deneme in 1 2 3 4 5 6 7 8; do
         if command -v qdbus >/dev/null 2>&1 && qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$PLASMA_JS" >/dev/null 2>&1; then
             break
@@ -876,60 +738,6 @@ exit 0
 KDEILK_EOF
     chmod 0755 config/includes.chroot/usr/local/bin/meles-kde-ilk-ayar.sh
 
-    # KDE uyumluluk katmanı: Meles araçlarındaki GNOME uygulama çağrılarını
-    # KDE'nin yerleşik karşılıklarına yönlendirir (yalnızca KDE derlemesinde).
-    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-terminal
-#!/bin/bash
-args=()
-for arg in "$@"; do
-    case "$arg" in
-        --) args+=("-e") ;;
-        --working-directory=*) args+=("--workdir" "${arg#*=}") ;;
-        --working-directory) args+=("--workdir") ;;
-        *) args+=("$arg") ;;
-    esac
-done
-if [ ${#args[@]} -eq 2 ] && [ "${args[0]}" = "--workdir" ]; then
-    exec konsole --workdir "${args[1]}"
-fi
-exec konsole "${args[@]}"
-KDEWRAP_EOF
-    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-system-monitor
-#!/bin/bash
-exec plasma-systemmonitor "$@"
-KDEWRAP_EOF
-    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-software
-#!/bin/bash
-case "${1:-}" in
-    --search=*) exec plasma-discover --search "${1#*=}" ;;
-    *) exec plasma-discover "$@" ;;
-esac
-KDEWRAP_EOF
-    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-screenshot
-#!/bin/bash
-exec spectacle -r "$@"
-KDEWRAP_EOF
-    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/gedit
-#!/bin/bash
-exec kate "$@"
-KDEWRAP_EOF
-    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/eog
-#!/bin/bash
-exec gwenview "$@"
-KDEWRAP_EOF
-    cat << 'KDEWRAP_EOF' > config/includes.chroot/usr/local/bin/nautilus
-#!/bin/bash
-exec dolphin "$@"
-KDEWRAP_EOF
-    chmod 0755 \
-        config/includes.chroot/usr/local/bin/gnome-terminal \
-        config/includes.chroot/usr/local/bin/gnome-system-monitor \
-        config/includes.chroot/usr/local/bin/gnome-software \
-        config/includes.chroot/usr/local/bin/gnome-screenshot \
-        config/includes.chroot/usr/local/bin/gedit \
-        config/includes.chroot/usr/local/bin/eog \
-        config/includes.chroot/usr/local/bin/nautilus
-
     cat << 'KDEAUTO_EOF' > config/includes.chroot/etc/xdg/autostart/meles-kde-ilk-ayar.desktop
 [Desktop Entry]
 Type=Application
@@ -941,15 +749,6 @@ NoDisplay=true
 OnlyShowIn=KDE;
 X-GNOME-Autostart-enabled=true
 KDEAUTO_EOF
-elif [ "$MELES_MASAUSTU" = "xfce" ]; then
-    # KDE artıklarını temizle
-    rm -f \
-        config/includes.chroot/etc/skel/.config/kdeglobals \
-        config/includes.chroot/etc/xdg/kdeglobals \
-        config/includes.chroot/etc/skel/.config/plasmarc \
-        config/includes.chroot/usr/local/bin/meles-kde-ilk-ayar.sh \
-        config/includes.chroot/etc/xdg/autostart/meles-kde-ilk-ayar.desktop
-
     mkdir -p config/includes.chroot/etc/skel/.config/gtk-3.0
     mkdir -p config/includes.chroot/etc/skel/.config/gtk-4.0
     mkdir -p config/includes.chroot/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml
@@ -990,14 +789,17 @@ GTKEOF
     color: #ffffff;
 }
 
-.xfce4-panel tasklist button {
-    margin: 3px 2px;
-    padding: 0 10px;
-    border-radius: 8px;
+.xfce4-panel .tasklist button,
+.xfce4-panel #tasklist-3 button {
+    margin: 4px 3px;
+    padding: 0 9px;
+    border-radius: 9px;
 }
 
-.xfce4-panel tasklist button:checked,
-.xfce4-panel tasklist button:active {
+.xfce4-panel .tasklist button:checked,
+.xfce4-panel .tasklist button:active,
+.xfce4-panel #tasklist-3 button:checked,
+.xfce4-panel #tasklist-3 button:active {
     background-color: rgba(56, 189, 248, 0.22);
     border-bottom: 2px solid #38bdf8;
     color: #ffffff;
@@ -1044,7 +846,7 @@ XSET_EOF
     <property name="theme" type="string" value="Arc-Dark"/>
     <property name="title_font" type="string" value="Inter Bold 10"/>
     <property name="button_layout" type="string" value="O|HMC"/>
-    <property name="use_compositing" type="bool" value="true"/>
+    <property name="use_compositing" type="bool" value="false"/>
     <property name="frame_opacity" type="int" value="100"/>
     <property name="show_frame_shadow" type="bool" value="true"/>
     <property name="show_popup_shadow" type="bool" value="true"/>
@@ -1066,14 +868,17 @@ XFWM_EOF
     <property name="panel-1" type="empty">
       <property name="position" type="string" value="p=10;x=0;y=0"/>
       <property name="length" type="uint" value="100"/>
+      <property name="length-adjust" type="bool" value="false"/>
       <property name="position-locked" type="bool" value="true"/>
-      <property name="size" type="uint" value="42"/>
+      <property name="autohide-behavior" type="uint" value="0"/>
+      <property name="size" type="uint" value="44"/>
+      <property name="mode" type="uint" value="0"/>
       <property name="background-style" type="uint" value="1"/>
       <property name="background-rgba" type="array">
         <value type="double" value="0.043"/>
         <value type="double" value="0.063"/>
         <value type="double" value="0.106"/>
-        <value type="double" value="0.94"/>
+        <value type="double" value="0.96"/>
       </property>
       <property name="plugin-ids" type="array">
         <value type="int" value="1"/>
@@ -1083,33 +888,34 @@ XFWM_EOF
         <value type="int" value="5"/>
         <value type="int" value="6"/>
         <value type="int" value="7"/>
-        <value type="int" value="8"/>
       </property>
     </property>
   </property>
   <property name="plugins" type="empty">
     <property name="plugin-1" type="string" value="whiskermenu"/>
-    <property name="plugin-2" type="string" value="tasklist">
+    <property name="plugin-2" type="string" value="separator">
+      <property name="style" type="uint" value="0"/>
+      <property name="expand" type="bool" value="true"/>
+    </property>
+    <property name="plugin-3" type="string" value="tasklist">
       <property name="grouping" type="uint" value="1"/>
       <property name="flat-buttons" type="bool" value="true"/>
-      <property name="show-labels" type="bool" value="true"/>
+      <property name="show-labels" type="bool" value="false"/>
       <property name="show-handle" type="bool" value="false"/>
       <property name="sort-order" type="uint" value="4"/>
     </property>
-    <property name="plugin-3" type="string" value="separator">
-      <property name="expand" type="bool" value="true"/>
+    <property name="plugin-4" type="string" value="separator">
       <property name="style" type="uint" value="0"/>
+      <property name="expand" type="bool" value="true"/>
     </property>
-    <property name="plugin-4" type="string" value="pulseaudio">
+    <property name="plugin-5" type="string" value="pulseaudio">
       <property name="enable-keyboard-shortcuts" type="bool" value="true"/>
     </property>
-    <property name="plugin-5" type="string" value="power-manager-plugin"/>
     <property name="plugin-6" type="string" value="systray">
       <property name="square-icons" type="bool" value="true"/>
       <property name="icon-size" type="uint" value="20"/>
     </property>
-    <property name="plugin-7" type="string" value="notification-plugin"/>
-    <property name="plugin-8" type="string" value="clock">
+    <property name="plugin-7" type="string" value="clock">
       <property name="digital-format" type="string" value="%H:%M&#10;%d.%m.%Y"/>
       <property name="mode" type="uint" value="2"/>
     </property>
@@ -1133,7 +939,7 @@ position-categories-alternate=true
 menu-width=520
 menu-height=560
 menu-opacity=95
-favorites=xfce4-terminal.desktop,thunar.desktop,firefox-esr.desktop,Meles_Merkez.desktop,Meles_Surucu_Merkezi.desktop
+favorites=xfce4-terminal.desktop,thunar.desktop,Meles_Merkez.desktop,Meles_Surucu_Merkezi.desktop
 WHISKER_EOF
 
     cat << 'XTERM_EOF' > config/includes.chroot/etc/skel/.config/xfce4/terminal/terminalrc
@@ -1163,16 +969,48 @@ XNOTIFY_EOF
     cat << 'XFCEILK_EOF' > config/includes.chroot/usr/local/bin/meles-xfce-ilk-ayar.sh
 #!/bin/bash
 # İlk XFCE oturumunda tüm bağlı ekranlara Meles duvar kağıdı ve modern tema ayarlarını uygular.
-FLAG="$HOME/.config/meles-xfce-ilk-ayar.done"
+[ "${MELES_MACOS_SESSION:-0}" = "1" ] && exit 0
+# Tek tam genişlikli alt panel: başlat menüsü solda, görev listesi iki
+# şeffaf ayırıcı arasında ortada, sistem tepsisi ve saat sağda.
+FLAG="$HOME/.config/meles-xfce-ilk-ayar-v3.done"
 [ -e "$FLAG" ] && exit 0
 mkdir -p "$HOME/.config"
 
 sleep 1
+# Eski üç ayrı panelli veya length=1 hatalı kullanıcı yapılandırmasını düzelt.
+PANEL_XML="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+SKEL_XML="/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+if [ -f "$PANEL_XML" ] && [ -f "$SKEL_XML" ] && \
+   (grep -q 'name="panel-2"' "$PANEL_XML" 2>/dev/null || grep -q 'name="length"[^>]*value="1"' "$PANEL_XML" 2>/dev/null); then
+    pkill -x xfconfd 2>/dev/null || true
+    sleep 0.4
+    cp -f "$SKEL_XML" "$PANEL_XML" 2>/dev/null || true
+    rm -f "$HOME/.cache/sessions/xfce4-panel-"* 2>/dev/null || true
+    pkill -x xfce4-panel 2>/dev/null || true
+    (sleep 1; nohup xfce4-panel >/dev/null 2>&1 &) &
+fi
 if command -v xfconf-query >/dev/null 2>&1; then
     xfconf-query -c xsettings -p /Net/ThemeName -s "Arc-Dark" 2>/dev/null || true
     xfconf-query -c xsettings -p /Net/IconThemeName -s "Papirus-Dark" 2>/dev/null || true
     xfconf-query -c xfwm4 -p /general/theme -s "Arc-Dark" 2>/dev/null || true
-    xfconf-query -c xfwm4 -p /general/use_compositing -s true 2>/dev/null || true
+    xfconf-query -c xfwm4 -p /general/use_compositing -s false 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /panels/panel-1/position -s "p=10;x=0;y=0" 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /panels/panel-1/length -t uint -s 100 2>/dev/null || \
+        (xfconf-query -c xfce4-panel -p /panels/panel-1/length -r 2>/dev/null || true; \
+         xfconf-query -c xfce4-panel -p /panels/panel-1/length -n -t uint -s 100 2>/dev/null || true)
+    xfconf-query -c xfce4-panel -p /panels/panel-1/length-adjust -t bool -s false 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /panels/panel-1/size -t uint -s 44 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /panels/panel-1/mode -t uint -s 0 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /panels/panel-1/position-locked -t bool -s true 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /panels/panel-1/autohide-behavior -t uint -s 0 2>/dev/null || true
+    if ! pgrep -u "$USER" -x xfce4-panel >/dev/null 2>&1; then
+        (nohup xfce4-panel >/dev/null 2>&1 &) &
+    fi
+    xfconf-query -c xfce4-panel -p /plugins/plugin-3/show-labels -t bool -s false 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /plugins/plugin-3/grouping -t uint -s 1 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /plugins/plugin-3/flat-buttons -t bool -s true 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /plugins/plugin-3/show-handle -t bool -s false 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /plugins/plugin-3/sort-order -t uint -s 4 2>/dev/null || true
 
     WP="/usr/share/backgrounds/meles/arkaplan5.png"
     if [ -f "$WP" ]; then
@@ -1208,77 +1046,1143 @@ OnlyShowIn=XFCE;
 X-GNOME-Autostart-enabled=true
 XFCEAUTO_EOF
 
-    # XFCE uyumluluk katmanı: Meles araçlarındaki GNOME uygulama çağrılarını XFCE'ye yönlendirir.
-    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-terminal
+# ==============================================================================
+# MELES AQUA MASAÜSTÜ - KDE PLASMA TABANLI AYRI OTURUM
+# Üstte Plasma paneli (solda Kickoff, sağda sistem tepsisi ve saat)
+# Altta ortalanmış Plank dock, KWin kompozitör/blur ve solda pencere düğmeleri
+# ==============================================================================
+rm -f config/includes.chroot/etc/meles-gorunum \
+      config/includes.chroot/etc/xdg/autostart/zz-meles-gorunum.desktop \
+      config/includes.chroot/etc/xdg/autostart/meles-macos-ilk-ayar.desktop \
+      config/includes.chroot/usr/local/bin/meles-gorunum-uygula.sh \
+      config/includes.chroot/usr/share/meles-macos/xfce4-panel.xml \
+      config/includes.chroot/usr/share/meles-macos/xfwm4.xml \
+      config/includes.chroot/usr/share/meles-macos/gtk.css
+rm -rf config/includes.chroot/usr/share/meles-macos/plank
+mkdir -p config/includes.chroot/usr/share/xsessions \
+         config/includes.chroot/usr/share/plank/themes/MelesAqua \
+         config/includes.chroot/etc/xdg/xfce4
+
+# Masaüstü sağ tık "Terminali Aç" ve exo-open için sistem genelinde terminal
+# yardımcısını tanımla; yoksa XFCE varsayılanı bulunamayınca terminal açılmaz.
+cat << 'XFCEHELPERS_EOF' > config/includes.chroot/etc/xdg/xfce4/helpers.rc
+TerminalEmulator=xfce4-terminal
+XFCEHELPERS_EOF
+chmod 0644 config/includes.chroot/etc/xdg/xfce4/helpers.rc
+
+cat << 'MACDESKTOP_EOF' > config/includes.chroot/usr/share/xsessions/meles-macos.desktop
+[Desktop Entry]
+Name=Meles Aqua
+Comment=KDE Plasma tabanlı; üstte Meles menü çubuğu, altta ortalanmış Plank dock
+Exec=/usr/local/bin/meles-macos-oturum.sh
+TryExec=/usr/local/bin/meles-macos-oturum.sh
+Icon=meleslogo
+Type=Application
+DesktopNames=KDE;MelesAqua;
+MACDESKTOP_EOF
+chmod 0644 config/includes.chroot/usr/share/xsessions/meles-macos.desktop
+
+cat << 'PLANKTHEME_EOF' > config/includes.chroot/usr/share/plank/themes/MelesAqua/dock.theme
+[PlankTheme]
+TopRoundness=23
+BottomRoundness=23
+LineWidth=1
+OuterStrokeColor=255;;255;;255;;38
+FillStartColor=24;;32;;48;;168
+FillEndColor=9;;13;;23;;204
+InnerStrokeColor=255;;255;;255;;20
+
+[PlankDockTheme]
+HorizPadding=4
+TopPadding=1.5
+BottomPadding=1
+ItemPadding=3
+IndicatorSize=6
+IconShadowSize=2
+FadeOpacity=1
+ActiveTime=170
+SlideTime=190
+FadeTime=170
+HideTime=150
+CascadeHide=false
+PLANKTHEME_EOF
+
+cat << 'MACOTURUM_EOF' > config/includes.chroot/usr/local/bin/meles-macos-oturum.sh
 #!/bin/bash
-args=()
-for arg in "$@"; do
-    case "$arg" in
-        --) args+=("-e") ;;
-        --working-directory=*) args+=("--working-directory=${arg#*=}") ;;
-        *) args+=("$arg") ;;
-    esac
-done
-exec xfce4-terminal "${args[@]}"
-XFCEWRAP_EOF
-    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-system-monitor
-#!/bin/bash
-exec xfce4-taskmanager "$@"
-XFCEWRAP_EOF
-    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-software
-#!/bin/bash
-exec /usr/local/bin/meles-guncelleme-merkezi "$@"
-XFCEWRAP_EOF
-    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/gnome-screenshot
-#!/bin/bash
-exec xfce4-screenshooter -r "$@"
-XFCEWRAP_EOF
-    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/gedit
-#!/bin/bash
-exec mousepad "$@"
-XFCEWRAP_EOF
-    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/eog
-#!/bin/bash
-exec ristretto "$@"
-XFCEWRAP_EOF
-    cat << 'XFCEWRAP_EOF' > config/includes.chroot/usr/local/bin/nautilus
-#!/bin/bash
-exec thunar "$@"
-XFCEWRAP_EOF
-    chmod 0755 \
-        config/includes.chroot/usr/local/bin/gnome-terminal \
-        config/includes.chroot/usr/local/bin/gnome-system-monitor \
-        config/includes.chroot/usr/local/bin/gnome-software \
-        config/includes.chroot/usr/local/bin/gnome-screenshot \
-        config/includes.chroot/usr/local/bin/gedit \
-        config/includes.chroot/usr/local/bin/eog \
-        config/includes.chroot/usr/local/bin/nautilus
-else
-    # Önceki bir KDE veya XFCE derlemesinden kalan dosyalar GNOME derlemesine sızmasın.
-    rm -f \
-        config/includes.chroot/etc/skel/.config/kdeglobals \
-        config/includes.chroot/etc/xdg/kdeglobals \
-        config/includes.chroot/etc/skel/.config/plasmarc \
-        config/includes.chroot/usr/local/bin/meles-kde-ilk-ayar.sh \
-        config/includes.chroot/etc/xdg/autostart/meles-kde-ilk-ayar.desktop \
-        config/includes.chroot/usr/local/bin/meles-xfce-ilk-ayar.sh \
-        config/includes.chroot/etc/xdg/autostart/meles-xfce-ilk-ayar.desktop \
-        config/includes.chroot/usr/local/bin/gnome-terminal \
-        config/includes.chroot/usr/local/bin/gnome-system-monitor \
-        config/includes.chroot/usr/local/bin/gnome-software \
-        config/includes.chroot/usr/local/bin/gnome-screenshot \
-        config/includes.chroot/usr/local/bin/gedit \
-        config/includes.chroot/usr/local/bin/eog \
-        config/includes.chroot/usr/local/bin/nautilus
-    rm -rf config/includes.chroot/etc/skel/.config/xfce4
+# Meles Aqua X11 oturum başlatıcısı (KDE Plasma tabanı).
+# Üst menü çubuğu Plasma paneli, alt dock Plank ile sağlanır; KWin kompozitör
+# blur ve animasyon efektleriyle çalışır.
+export MELES_MACOS_SESSION=1
+export XDG_CURRENT_DESKTOP=KDE
+export XDG_SESSION_DESKTOP=plasma
+export DESKTOP_SESSION=plasma
+export KDE_FULL_SESSION=true
+export KDE_SESSION_VERSION=5
+export XDG_SESSION_TYPE=x11
+
+mkdir -p "$HOME/.config"
+CFG_READY="$HOME/.config/meles-macos-oturum-hazir"
+if [ ! -e "$CFG_READY" ]; then
+    python3 - << 'PYCFG'
+import os
+from pathlib import Path
+
+cfg_dir = Path(os.path.expanduser("~/.config"))
+cfg_dir.mkdir(parents=True, exist_ok=True)
+
+
+def set_key(fname, group, key, value):
+    path = cfg_dir / fname
+    try:
+        lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        lines = []
+    header = f"[{group}]"
+    start = None
+    for i, line in enumerate(lines):
+        if line.strip() == header:
+            start = i
+            break
+    if start is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.append(header)
+        lines.append(f"{key}={value}")
+    else:
+        end = len(lines)
+        for j in range(start + 1, len(lines)):
+            stripped = lines[j].strip()
+            if stripped.startswith("[") and stripped.endswith("]"):
+                end = j
+                break
+        replaced = False
+        for j in range(start + 1, end):
+            if lines[j].split("=", 1)[0].strip() == key:
+                lines[j] = f"{key}={value}"
+                replaced = True
+                break
+        if not replaced:
+            insert_at = end
+            while insert_at > start + 1 and not lines[insert_at - 1].strip():
+                insert_at -= 1
+            lines.insert(insert_at, f"{key}={value}")
+    try:
+        path.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+# Meles Aqua: Meles renk şeması, Papirus-Dark ikonlar, KWin kompozitör ve blur
+set_key("kdeglobals", "Icons", "Theme", "Papirus-Dark")
+set_key("kdeglobals", "General", "ColorScheme", "MelesDark")
+set_key("plasmarc", "Theme", "name", "breeze-dark")
+set_key("kwinrc", "Compositing", "Enabled", "true")
+set_key("kwinrc", "Compositing", "Backend", "OpenGL")
+set_key("kwinrc", "Plugins", "blurEnabled", "true")
+set_key("kwinrc", "Plugins", "contrastEnabled", "true")
+set_key("kwinrc", "Plugins", "kwin4_effect_fadeEnabled", "true")
+set_key("kwinrc", "Plugins", "kwin4_effect_scaleEnabled", "true")
+set_key("kwinrc", "org.kde.kdecoration2", "ButtonsOnLeft", "IAX")
+set_key("kwinrc", "org.kde.kdecoration2", "ButtonsOnRight", "")
+PYCFG
+    touch "$CFG_READY" 2>/dev/null || true
 fi
+
+if command -v startplasma-x11 >/dev/null 2>&1; then
+    exec startplasma-x11
+elif command -v startkde >/dev/null 2>&1; then
+    exec startkde
+fi
+
+if command -v yad >/dev/null 2>&1; then
+    yad --error --title="Meles Aqua" --center \
+        --text="KDE Plasma oturum başlatıcısı (startplasma-x11) bulunamadı.\n\nLütfen plasma-workspace paketinin kurulu olduğunu doğrulayın."
+fi
+exit 1
+MACOTURUM_EOF
+chmod 0755 config/includes.chroot/usr/local/bin/meles-macos-oturum.sh
+
+cat << 'MACILK_EOF' > config/includes.chroot/usr/local/bin/meles-macos-ilk-ayar.sh
+#!/bin/bash
+# Yalnızca Meles Aqua oturumunda ilk açılış ayarlarını uygular:
+# üst Plasma paneli (solda Kickoff, sağda tepsi ve saat) + altta Plank dock.
+[ "${MELES_MACOS_SESSION:-0}" = "1" ] || exit 0
+FLAG="$HOME/.config/meles-macos-ilk-ayar.done"
+[ -e "$FLAG" ] && exit 0
+mkdir -p "$HOME/.config"
+
+MELES_START_ICON="/usr/share/icons/meleslogo.svg"
+[ -f "$MELES_START_ICON" ] || MELES_START_ICON="/usr/share/icons/meleslogo.png"
+[ -f "$MELES_START_ICON" ] || MELES_START_ICON="/usr/share/icons/hicolor/256x256/apps/meleslogo.png"
+[ -f "$MELES_START_ICON" ] || MELES_START_ICON="start-here-kde"
+
+# KDE tema/renk/ikon uygulamaları (plasmashell hizmete hazır olana kadar dene)
+for _deneme in 1 2 3 4 5; do
+    if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+        plasma-apply-colorscheme MelesDark >/dev/null 2>&1 || true
+    fi
+    if command -v plasma-apply-desktoptheme >/dev/null 2>&1; then
+        plasma-apply-desktoptheme breeze-dark >/dev/null 2>&1 || true
+    fi
+    if command -v plasma-apply-wallpaperimage >/dev/null 2>&1 && \
+       [ -f /usr/share/backgrounds/meles/arkaplan5.png ]; then
+        plasma-apply-wallpaperimage /usr/share/backgrounds/meles/arkaplan5.png >/dev/null 2>&1 && break
+    else
+        break
+    fi
+    sleep 1
+done
+
+_plasma_eval() {
+    local js="$1" out=""
+    for _tool in qdbus qdbus-qt5 gdbus; do
+        command -v "$_tool" >/dev/null 2>&1 || continue
+        case "$_tool" in
+            qdbus|qdbus-qt5)
+                out=$("$_tool" org.kde.plasmashell /PlasmaShell \
+                    org.kde.PlasmaShell.evaluateScript "$js" 2>/dev/null) || out=""
+                ;;
+            gdbus)
+                out=$(gdbus call --session --dest org.kde.plasmashell \
+                    --object-path /PlasmaShell \
+                    --method org.kde.PlasmaShell.evaluateScript "$js" 2>/dev/null) || out=""
+                ;;
+        esac
+        if [ -n "$out" ]; then
+            printf '%s' "$out"
+            return 0
+        fi
+    done
+    return 1
+}
+
+_plasma_trim() {
+    printf '%s' "$1" | tr -d "()'\", \n\r"
+}
+
+# Üst panel: solda Meles logolu Kickoff, sağda sistem tepsisi ve saat.
+PLASMA_JS=$(cat << 'PLASMAJS_EOF'
+(function(){
+  if (panelIds.length === 0) { return "retry"; }
+  var startIcon = "__MELES_ICON__";
+  var p = panelById(panelIds[0]);
+  if (!p) { return "retry"; }
+  var g = screenGeometry(p.screen);
+  // Varsa fazladan panelleri kaldır; tek üst panel kalsın.
+  for (var i = panelIds.length - 1; i >= 1; i--) {
+    var extra = panelById(panelIds[i]);
+    if (extra) { extra.remove(); }
+  }
+  p.location = "top";
+  p.alignment = "center";
+  p.height = 34;
+  p.hiding = "none";
+  p.minimumLength = g.width;
+  p.maximumLength = g.width;
+
+  var w = p.widgets();
+  for (var j = w.length - 1; j >= 0; j--) { w[j].remove(); }
+
+  var kick = p.addWidget("org.kde.plasma.kickoff");
+  kick.currentConfigGroup = ["General"];
+  kick.writeConfig("icon", startIcon);
+  kick.writeConfig("useCustomButtonImage", false);
+  var sp1 = p.addWidget("org.kde.plasma.panelspacer");
+  sp1.currentConfigGroup = ["General"];
+  sp1.writeConfig("expanding", true);
+  var tray = p.addWidget("org.kde.plasma.systemtray");
+  var clk = p.addWidget("org.kde.plasma.digitalclock");
+  clk.currentConfigGroup = ["Appearance"];
+  clk.writeConfig("use24hFormat", 2);
+  clk.writeConfig("showDate", true);
+  clk.writeConfig("showSeconds", false);
+  if (p.widgets().length < 4) { return "retry"; }
+  return "ok";
+})()
+PLASMAJS_EOF
+)
+PLASMA_JS="${PLASMA_JS/__MELES_ICON__/$MELES_START_ICON}"
+
+PANEL_OK=0
+for _deneme in $(seq 1 30); do
+    _JS_OUT="$(_plasma_eval "$PLASMA_JS" 2>/dev/null || true)"
+    if [ "$(_plasma_trim "$_JS_OUT")" = "ok" ]; then
+        PANEL_OK=1
+        break
+    fi
+    sleep 1
+done
+
+# Alt dock (Plank): ortalanmış, her zaman görünür, MelesAqua teması
+mkdir -p "$HOME/.config/plank/dock1/launchers"
+DOCK_ITEMS=""
+_add_dock_item() {
+    for _app in "$@"; do
+        if [ -f "/usr/share/applications/${_app}.desktop" ]; then
+            cat > "$HOME/.config/plank/dock1/launchers/${_app}.dockitem" << DOCKITEM_EOF
+[PlankDockItemPreferences]
+Launcher=file:///usr/share/applications/${_app}.desktop
+DOCKITEM_EOF
+            DOCK_ITEMS="${DOCK_ITEMS:+$DOCK_ITEMS, }'${_app}.dockitem'"
+            return
+        fi
+    done
+}
+_add_dock_item Meles_Merkez
+_add_dock_item Meles_Kisisel_Klasor
+_add_dock_item org.kde.dolphin dolphin
+_add_dock_item org.kde.konsole konsole
+
+DOCK_OK=0
+if command -v dconf >/dev/null 2>&1; then
+    DOCK_OK=1
+    _dc() { dconf write "$1" "$2" 2>/dev/null || DOCK_OK=0; }
+    _dc /net/launchpad/plank/enabled-docks "['dock1']"
+    _dc /net/launchpad/plank/docks/dock1/icon-size 48
+    _dc /net/launchpad/plank/docks/dock1/zoom-enabled true
+    _dc /net/launchpad/plank/docks/dock1/zoom-percent 150
+    _dc /net/launchpad/plank/docks/dock1/position "'bottom'"
+    _dc /net/launchpad/plank/docks/dock1/alignment "'center'"
+    _dc /net/launchpad/plank/docks/dock1/items-alignment "'center'"
+    _dc /net/launchpad/plank/docks/dock1/theme "'MelesAqua'"
+    # Dock hiçbir zaman gizlenmesin; büyütülmüş/tam ekran pencerelerde de görünür kalır.
+    _dc /net/launchpad/plank/docks/dock1/hide-mode "'none'"
+    _dc /net/launchpad/plank/docks/dock1/lock-items false
+    _dc /net/launchpad/plank/docks/dock1/tooltips-enabled true
+    if [ -n "$DOCK_ITEMS" ]; then
+        _dc /net/launchpad/plank/docks/dock1/dock-items "[$DOCK_ITEMS]"
+    fi
+fi
+
+if [ "$PANEL_OK" = "1" ] && [ "$DOCK_OK" = "1" ]; then
+    touch "$FLAG"
+    exit 0
+fi
+exit 1
+MACILK_EOF
+chmod 0755 config/includes.chroot/usr/local/bin/meles-macos-ilk-ayar.sh
+
+cat << 'MACDOCK_EOF' > config/includes.chroot/usr/local/bin/meles-macos-dock.sh
+#!/bin/bash
+# Yalnızca Meles Aqua oturumunda Plasma üst panelini ayarlar ve Plank dock'u başlatır.
+[ "${MELES_MACOS_SESSION:-0}" = "1" ] || exit 0
+/usr/local/bin/meles-macos-ilk-ayar.sh >/dev/null 2>&1 || true
+if command -v plank >/dev/null 2>&1 && ! pgrep -u "$USER" -x plank >/dev/null 2>&1; then
+    exec plank
+fi
+exit 0
+MACDOCK_EOF
+chmod 0755 config/includes.chroot/usr/local/bin/meles-macos-dock.sh
+
+cat << 'MACAUTO_EOF' > config/includes.chroot/etc/xdg/autostart/meles-macos-dock.desktop
+[Desktop Entry]
+Type=Application
+Name=Meles Aqua Dock
+Comment=Meles Aqua oturumunda KDE Plasma üst panelini ayarlar ve Plank dock'u başlatır
+Exec=/usr/local/bin/meles-macos-dock.sh
+Hidden=false
+NoDisplay=true
+OnlyShowIn=KDE;
+X-GNOME-Autostart-enabled=true
+MACAUTO_EOF
+
+# ==============================================================================
+# FLUTBOX MASAÜSTÜ - FLUXBOX TABANLI ULTRA HAFİF AYRI OTURUM
+# Düşük donanımlı bilgisayarlar için: Fluxbox + tint2 + rofi + xterm + feh.
+# Alt kenarda ortalanmış ikon görev çubuğu, koyu Meles stili.
+# ==============================================================================
+mkdir -p config/includes.chroot/usr/share/xsessions \
+         config/includes.chroot/usr/share/meles-flutbox \
+         config/includes.chroot/usr/share/applications
+
+cat << 'FLUTDESKTOP_EOF' > config/includes.chroot/usr/share/xsessions/flutbox.desktop
+[Desktop Entry]
+Name=Flutbox
+Comment=Ultra hafif Fluxbox oturumu; alt panel tint2, başlatıcı rofi, terminal xterm
+Exec=/usr/local/bin/meles-flutbox-oturum.sh
+TryExec=/usr/local/bin/meles-flutbox-oturum.sh
+Icon=meleslogo
+Type=Application
+DesktopNames=Flutbox;Fluxbox;
+FLUTDESKTOP_EOF
+chmod 0644 config/includes.chroot/usr/share/xsessions/flutbox.desktop
+
+cat << 'ROFIDESKTOP_EOF' > config/includes.chroot/usr/share/applications/meles-rofi-launcher.desktop
+[Desktop Entry]
+Name=Uygulama Başlatıcı
+Comment=Rofi ile uygulama arayın ve başlatın
+Exec=rofi -show drun
+Icon=system-search
+Type=Application
+Terminal=false
+Categories=Utility;
+NoDisplay=true
+StartupNotify=false
+ROFIDESKTOP_EOF
+chmod 0644 config/includes.chroot/usr/share/applications/meles-rofi-launcher.desktop
+
+cat << 'FLUTSTYLE_EOF' > config/includes.chroot/usr/share/meles-flutbox/style
+# Meles OS - Flutbox (Ultra Hafif) Fluxbox stili
+# Koyu lacivert zemin, slate basliklar ve gok mavisi vurgular.
+
+############################ BACKGROUND ########
+# Meles duvar kâğıdı: xfdesktop/feh tarafından yönetilir; fbsetbg üzerini boyamasın.
+background: unset
+background.color: #0b1020
+
+############################ FONTS #############
+menu.frame.font: sans-9
+menu.title.font: sans-10:bold
+toolbar.clock.font: sans-9:bold
+toolbar.workspace.font: sans-9
+toolbar.iconbar.focused.font: sans-8:bold
+toolbar.iconbar.unfocused.font: sans-8
+window.font: sans-9
+
+############################ MENU ##############
+menu.bevelWidth: 1
+menu.borderColor: #1e293b
+menu.borderWidth: 1
+menu.bullet.position: Right
+menu.bullet: triangle
+menu.frame.underlineColor: #38bdf8
+
+menu.title: flat
+menu.title.justify: center
+menu.title.color: #0b1020
+menu.title.colorTo: #0b1020
+menu.title.textColor: #38bdf8
+
+menu.frame: flat
+menu.frame.justify: left
+menu.frame.color: #0f172a
+menu.frame.colorTo: #0f172a
+menu.frame.textColor: #e2e8f0
+menu.frame.disableColor: #64748b
+
+menu.hilite: flat
+menu.hilite.color: #1e3a5f
+menu.hilite.textColor: #ffffff
+
+############################ TOOLBAR ###########
+toolbar.bevelWidth: 1
+toolbar.borderWidth: 1
+toolbar.borderColor: #1e293b
+toolbar.height: 24
+toolbar.justify: center
+
+toolbar: flat
+toolbar.color: #0b1020
+toolbar.colorTo: #0b1020
+
+toolbar.clock: flat
+toolbar.clock.justify: center
+toolbar.clock.color: #0b1020
+toolbar.clock.colorTo: #0b1020
+toolbar.clock.textColor: #e2e8f0
+
+toolbar.workspace: flat
+toolbar.workspace.justify: Center
+toolbar.workspace.color: #0b1020
+toolbar.workspace.colorTo: #0b1020
+toolbar.workspace.textColor: #94a3b8
+
+toolbar.button: flat
+toolbar.button.color: #0b1020
+toolbar.button.colorTo: #0b1020
+toolbar.button.picColor: #94a3b8
+toolbar.button.pressed: flat
+toolbar.button.pressed.color: #1e293b
+toolbar.button.pressed.colorTo: #1e293b
+toolbar.button.pressed.picColor: #38bdf8
+
+toolbar.iconbar.borderWidth: 1
+toolbar.iconbar.borderColor: #1e293b
+toolbar.iconbar.empty: flat
+toolbar.iconbar.empty.color: #0b1020
+toolbar.iconbar.empty.colorTo: #0b1020
+
+toolbar.iconbar.focused.borderWidth: 1
+toolbar.iconbar.focused.borderColor: #38bdf8
+toolbar.iconbar.focused: flat
+toolbar.iconbar.focused.color: #1e293b
+toolbar.iconbar.focused.colorTo: #1e293b
+toolbar.iconbar.focused.textColor: #ffffff
+toolbar.iconbar.focused.justify: center
+
+toolbar.iconbar.unfocused.borderWidth: 1
+toolbar.iconbar.unfocused.borderColor: #1e293b
+toolbar.iconbar.unfocused: flat
+toolbar.iconbar.unfocused.color: #0f172a
+toolbar.iconbar.unfocused.colorTo: #0f172a
+toolbar.iconbar.unfocused.textColor: #94a3b8
+toolbar.iconbar.unfocused.justify: center
+
+############################ WINDOW ###########
+window.bevelWidth: 0
+window.shade: false
+window.borderWidth: 1
+window.borderColor: #1e293b
+window.justify: Center
+window.title.height: 24
+
+window.title.focus: flat
+window.title.focus.color: #1e293b
+window.title.focus.colorTo: #1e293b
+window.title.unfocus: flat
+window.title.unfocus.color: #0f172a
+window.title.unfocus.colorTo: #0f172a
+
+window.label.focus: flat
+window.label.focus.color: #1e293b
+window.label.focus.colorTo: #1e293b
+window.label.focus.textColor: #ffffff
+window.label.unfocus: flat
+window.label.unfocus.color: #0f172a
+window.label.unfocus.colorTo: #0f172a
+window.label.unfocus.textColor: #94a3b8
+
+window.button.focus: flat
+window.button.focus.color: #1e293b
+window.button.focus.colorTo: #1e293b
+window.button.focus.picColor: #e2e8f0
+window.button.unfocus: flat
+window.button.unfocus.Color: #0f172a
+window.button.unfocus.ColorTo: #0f172a
+window.button.unfocus.picColor: #94a3b8
+window.button.pressed: flat
+window.button.pressed.color: #38bdf8
+window.button.pressed.colorTo: #38bdf8
+window.button.pressed.picColor: #0b1020
+
+window.handle.focus: flat
+window.handle.focus.color: #1e293b
+window.handle.focus.colorTo: #1e293b
+window.handle.unfocus: flat
+window.handle.unfocus.color: #0f172a
+window.handle.unfocus.colorTo: #0f172a
+window.handleWidth: 3
+window.grip.focus: flat
+window.grip.focus.color: #334155
+window.grip.focus.colorTo: #334155
+window.grip.unfocus: flat
+window.grip.unfocus.color: #1e293b
+window.grip.unfocus.colorTo: #1e293b
+FLUTSTYLE_EOF
+chmod 0644 config/includes.chroot/usr/share/meles-flutbox/style
+
+cat << 'FLUTMENU_EOF' > config/includes.chroot/usr/share/meles-flutbox/menu
+# Meles OS Flutbox baslat menusu (Fluxbox)
+[submenu] (Uygulamalar)
+    [exec] (Uygulama Ara - Rofi) {rofi -show drun}
+    [exec] (Terminal) {xterm -fa "DejaVu Sans Mono" -fs 10 -bg "#0b1020" -fg "#e2e8f0"}
+    [exec] (Dosya Yoneticisi) {thunar}
+    [sep]
+    [exec] (Meles Karsilama) {/usr/local/bin/meles-karsilama}
+    [exec] (Meles Merkez) {/usr/local/bin/meles-karsilama --act-merkez}
+    [exec] (Meles Guncelleme Merkezi) {/usr/local/bin/meles-os-guncelleme}
+    [exec] (Meles Paket Merkezi) {/usr/local/bin/meles-hizli-yukleyici.sh}
+    [exec] (Meles Ince Ayar) {/usr/local/bin/meles-ayarlar-gui}
+    [sep]
+    [exec] (Tum Uygulamalar) {rofi -show drun}
+[end]
+[submenu] (Sistem)
+    [exec] (Duvar Kagidini Yenile) {xfdesktop --reload}
+    [exec] (Yeniden Baslat) {systemctl reboot}
+    [exec] (Kapat) {systemctl poweroff}
+    [exit] (Oturumu Kapat)
+[end]
+[reconfig] (Yapilandirmayi Yeniden Yukle)
+[restart] (Fluxbox'i Yeniden Baslat)
+FLUTMENU_EOF
+chmod 0644 config/includes.chroot/usr/share/meles-flutbox/menu
+
+cat << 'FLUTKEYS_EOF' > config/includes.chroot/usr/share/meles-flutbox/keys
+# Meles OS Flutbox kisayollari (Super = Windows tusu)
+Mod4 d : Exec rofi -show drun
+Mod4 r : Exec rofi -show run
+Mod4 Tab : Exec rofi -show window
+Mod4 Return : Exec xterm -fa "DejaVu Sans Mono" -fs 10 -bg "#0b1020" -fg "#e2e8f0"
+Mod4 e : Exec thunar
+Mod4 m : Exec /usr/local/bin/meles-karsilama
+Mod4 u : Exec /usr/local/bin/meles-os-guncelleme
+Mod4 q : Exec fluxbox-remote "CommandDialog"
+FLUTKEYS_EOF
+chmod 0644 config/includes.chroot/usr/share/meles-flutbox/keys
+
+cat << 'FLUTTINT_EOF' > config/includes.chroot/usr/share/meles-flutbox/tint2rc
+# Meles OS - Flutbox ultra hafif tint2 alt paneli
+# Ince, koyu ve tam genislikte panel; ortalanmis yalnizca ikon gorev cubugu.
+
+#-------------------------------------
+# Backgrounds
+#-------------------------------------
+# Arka plan 1: Panel
+rounded = 14
+border_width = 1
+border_sides = TBLR
+background_color = #0b1020 100
+border_color = #1e293b 100
+background_color_hover = #0b1020 100
+border_color_hover = #1e293b 100
+background_color_pressed = #0b1020 100
+border_color_pressed = #1e293b 100
+
+# Arka plan 2: Varsayilan gorev (panelle ayni, cercevesiz)
+rounded = 8
+border_width = 0
+border_sides = TBLR
+background_color = #0b1020 100
+border_color = #0b1020 100
+background_color_hover = #111b30 100
+border_color_hover = #1e3a5f 100
+background_color_pressed = #0b1020 100
+border_color_pressed = #0b1020 100
+
+# Arka plan 3: Etkin gorev
+rounded = 8
+border_width = 0
+border_sides = TBLR
+background_color = #1e3a5f 100
+border_color = #1e3a5f 100
+background_color_hover = #234b73 100
+border_color_hover = #38bdf8 100
+background_color_pressed = #1e3a5f 100
+border_color_pressed = #38bdf8 100
+
+# Arka plan 4: Acil gorev
+rounded = 8
+border_width = 0
+border_sides = TBLR
+background_color = #b45309 100
+border_color = #b45309 100
+background_color_hover = #d97706 100
+border_color_hover = #fbbf24 100
+background_color_pressed = #b45309 100
+border_color_pressed = #fbbf24 100
+
+# Arka plan 5: Ipucu kutusu
+rounded = 8
+border_width = 1
+border_sides = TBLR
+background_color = #0f172a 100
+border_color = #1e293b 100
+background_color_hover = #0f172a 100
+border_color_hover = #1e293b 100
+background_color_pressed = #0f172a 100
+border_color_pressed = #1e293b 100
+
+#-------------------------------------
+# Panel
+#-------------------------------------
+panel_items = LTSC
+panel_size = 96% 36
+panel_margin = 0 4
+panel_padding = 10 3 10
+panel_background_id = 1
+wm_menu = 1
+panel_dock = 0
+panel_position = bottom center horizontal
+panel_layer = top
+panel_monitor = all
+panel_shrink = 0
+autohide = 0
+autohide_show_timeout = 0
+autohide_hide_timeout = 0.5
+autohide_height = 2
+strut_policy = follow_size
+panel_window_name = meles-flutbox-panel
+disable_transparency = 1
+mouse_effects = 1
+font_shadow = 0
+mouse_hover_icon_asb = 100 0 10
+mouse_pressed_icon_asb = 100 0 0
+
+#-------------------------------------
+# Taskbar
+#-------------------------------------
+taskbar_mode = single_desktop
+taskbar_hide_if_empty = 0
+taskbar_padding = 4 0 4
+taskbar_background_id = 0
+taskbar_active_background_id = 0
+taskbar_name = 0
+taskbar_hide_inactive_tasks = 0
+taskbar_hide_different_monitor = 0
+taskbar_hide_different_desktop = 0
+taskbar_always_show_all_desktop_tasks = 0
+taskbar_name_padding = 4 2
+taskbar_name_background_id = 0
+taskbar_name_active_background_id = 0
+taskbar_name_font = DejaVu Sans 9
+taskbar_name_font_color = #e2e8f0 100
+taskbar_name_active_font_color = #ffffff 100
+taskbar_distribute_size = 0
+taskbar_sort_order = title
+task_align = center
+
+#-------------------------------------
+# Task
+#-------------------------------------
+task_text = 0
+task_icon = 1
+task_centered = 1
+urgent_nb_of_blink = 100000
+task_maximum_size = 42 30
+task_padding = 4 4
+task_tooltip = 1
+task_thumbnail = 0
+task_thumbnail_size = 210
+task_font = DejaVu Sans 9
+task_font_color = #e2e8f0 100
+task_icon_asb = 100 0 0
+task_active_icon_asb = 100 0 0
+task_urgent_icon_asb = 100 0 0
+task_iconified_icon_asb = 100 -30 0
+task_background_id = 2
+task_active_background_id = 3
+task_urgent_background_id = 4
+task_iconified_background_id = 2
+mouse_left = toggle_iconify
+mouse_middle = close
+mouse_right = close
+mouse_scroll_up = toggle
+mouse_scroll_down = iconify
+
+#-------------------------------------
+# System tray (notification area)
+#-------------------------------------
+systray_padding = 4 0 4
+systray_background_id = 0
+systray_sort = ascending
+systray_icon_size = 18
+systray_icon_asb = 100 0 0
+systray_monitor = 1
+systray_name_filter =
+
+#-------------------------------------
+# Launcher
+#-------------------------------------
+launcher_padding = 2 0 2
+launcher_background_id = 0
+launcher_icon_background_id = 0
+launcher_icon_size = 20
+launcher_icon_asb = 100 0 0
+launcher_icon_theme = Papirus-Dark
+launcher_icon_theme_override = 1
+startup_notifications = 1
+launcher_tooltip = 1
+launcher_item_app = /usr/share/applications/meles-rofi-launcher.desktop
+launcher_item_app = /usr/share/applications/Meles_Merkez.desktop
+launcher_item_app = /usr/share/applications/Meles_Karsilama.desktop
+launcher_item_app = /usr/share/applications/Meles_Guncelleme_Merkezi.desktop
+
+#-------------------------------------
+# Clock
+#-------------------------------------
+time1_format = %H:%M
+time2_format = %d.%m.%Y
+time1_timezone =
+time2_timezone =
+time1_font = DejaVu Sans Bold 9
+time2_font = DejaVu Sans 8
+clock_font_color = #e2e8f0 100
+clock_padding = 6 0
+clock_background_id = 0
+clock_tooltip = %A, %d %B %Y
+clock_tooltip_timezone =
+clock_lclick_command =
+clock_rclick_command =
+clock_mclick_command =
+clock_uwheel_command =
+clock_dwheel_command =
+
+#-------------------------------------
+# Tooltip
+#-------------------------------------
+tooltip_show_timeout = 0.5
+tooltip_hide_timeout = 0.1
+tooltip_padding = 6 4
+tooltip_background_id = 5
+tooltip_font_color = #e2e8f0 100
+FLUTTINT_EOF
+chmod 0644 config/includes.chroot/usr/share/meles-flutbox/tint2rc
+
+cat << 'ROFITHEME_EOF' > config/includes.chroot/usr/share/meles-flutbox/rofi.rasi
+* {
+    bg-panel: #0b1020f2;
+    bg-entry: #111827ff;
+    bg-selected: #1e3a5fff;
+    fg-main: #f8fafcff;
+    fg-dim: #94a3b8ff;
+    accent: #38bdf8ff;
+    background-color: transparent;
+    text-color: @fg-main;
+    font: "DejaVu Sans 11";
+    margin: 0;
+    padding: 0;
+}
+window {
+    width: 540px;
+    border: 2px;
+    border-color: @accent;
+    border-radius: 16px;
+    background-color: @bg-panel;
+    padding: 14px;
+}
+mainbox { children: [inputbar, message, listview]; spacing: 10px; }
+inputbar {
+    children: [prompt, entry];
+    background-color: @bg-entry;
+    border-radius: 10px;
+    padding: 9px 12px;
+    spacing: 8px;
+}
+prompt { text-color: @accent; }
+entry { placeholder: "Uygulama veya komut ara..."; placeholder-color: @fg-dim; }
+listview { lines: 8; columns: 1; spacing: 4px; scrollbar: false; fixed-height: false; }
+element {
+    children: [element-icon, element-text];
+    background-color: transparent;
+    padding: 7px 10px;
+    border-radius: 9px;
+    spacing: 10px;
+}
+element selected { background-color: @bg-selected; text-color: @fg-main; }
+element-icon { size: 24px; }
+element-text { text-color: inherit; vertical-align: 0.5; }
+ROFITHEME_EOF
+chmod 0644 config/includes.chroot/usr/share/meles-flutbox/rofi.rasi
+
+cat << 'ROFICONF_EOF' > config/includes.chroot/usr/share/meles-flutbox/rofi-config.rasi
+configuration {
+    modi: "drun,run,window";
+    show-icons: true;
+    icon-theme: "Papirus-Dark";
+    terminal: "xterm";
+    drun-display-format: "{name}";
+    display-drun: "Uygulamalar";
+    display-run: "Komut";
+    display-window: "Pencereler";
+}
+@theme "/usr/share/meles-flutbox/rofi.rasi"
+ROFICONF_EOF
+chmod 0644 config/includes.chroot/usr/share/meles-flutbox/rofi-config.rasi
+
+cat << 'FLUTILK_EOF' > config/includes.chroot/usr/local/bin/meles-flutbox-ilk-ayar.sh
+#!/bin/bash
+# Flutbox oturumu için kullanıcı yapılandırmasını (Fluxbox stili, menü,
+# kısayollar, tint2 paneli ve rofi teması) ilk açılışta hazırlar.
+[ "${MELES_FLUTBOX_SESSION:-0}" = "1" ] || exit 0
+
+FLAG="$HOME/.config/meles-flutbox-ilk-ayar.done"
+SRC_DIR="/usr/share/meles-flutbox"
+[ -d "$SRC_DIR" ] || exit 0
+# Uygulama güncellemelerinden sonra yapılandırmayı tazelemek için kaynak özeti.
+SRC_VER="$(cat "$SRC_DIR/style" "$SRC_DIR/menu" "$SRC_DIR/keys" "$SRC_DIR/tint2rc" "$SRC_DIR/rofi.rasi" "$SRC_DIR/rofi-config.rasi" 2>/dev/null | md5sum | awk '{print $1}')"
+if [ -f "$FLAG" ] && [ "$(cat "$FLAG" 2>/dev/null)" = "$SRC_VER" ]; then
+    exit 0
+fi
+
+mkdir -p "$HOME/.fluxbox" "$HOME/.config/tint2" "$HOME/.config/rofi"
+for f in style menu keys; do
+    [ -f "$SRC_DIR/$f" ] && cp -f "$SRC_DIR/$f" "$HOME/.fluxbox/$f"
+done
+[ -f "$SRC_DIR/tint2rc" ] && cp -f "$SRC_DIR/tint2rc" "$HOME/.config/tint2/meles-flutbox.tint2rc"
+[ -f "$SRC_DIR/rofi.rasi" ] && cp -f "$SRC_DIR/rofi.rasi" "$HOME/.config/rofi/meles-flutbox.rasi"
+[ -f "$SRC_DIR/rofi-config.rasi" ] && cp -f "$SRC_DIR/rofi-config.rasi" "$HOME/.config/rofi/config.rasi"
+
+cat > "$HOME/.fluxbox/init" << INITEOF
+session.styleFile: $HOME/.fluxbox/style
+session.menuFile: $HOME/.fluxbox/menu
+session.keyFile: $HOME/.fluxbox/keys
+session.screen0.toolbar.visible: false
+session.screen0.workspaces: 1
+session.screen0.defaultDeco: NORMAL
+session.screen0.fullMaximization: true
+session.screen0.focusModel: ClickFocus
+session.screen0.focusNewWindows: true
+session.screen0.autoRaise: false
+session.screen0.tabs.usePixmap: false
+session.screen0.tabs.intitlebar: true
+session.screen0.windowPlacement: RowSmartPlacement
+session.screen0.slit.autoHide: true
+session.configVersion: 13
+INITEOF
+chmod 0644 "$HOME/.fluxbox/style" "$HOME/.fluxbox/menu" "$HOME/.fluxbox/keys" "$HOME/.fluxbox/init" 2>/dev/null || true
+
+# Masaüstü simgeleri ve duvar kâğıdı (xfdesktop) ilk kurulum ayarları.
+# -n yalnızca özellik yoksa oluşturur; kullanıcının sonradan yaptığı
+# Meles İnce Ayar tercihleri sonraki açılışlarda korunur.
+if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v xfconf-query >/dev/null 2>&1; then
+    xfconf-query -c xfdesktop -p /desktop-icons/icon-size -n -t uint -s 32 >/dev/null 2>&1 || true
+    xfconf-query -c xfdesktop -p /desktop-icons/use-custom-font-size -n -t bool -s true >/dev/null 2>&1 || true
+    xfconf-query -c xfdesktop -p /desktop-icons/font-size -n -t double -s 9 >/dev/null 2>&1 || true
+
+    WP="/usr/share/backgrounds/meles/arkaplan5.png"
+    if [ -f "$WP" ]; then
+        _xf_wp() {
+            xfconf-query -c xfce4-desktop -p "$1" -n -t string -s "$WP" >/dev/null 2>&1 || \
+                xfconf-query -c xfce4-desktop -p "$1" -s "$WP" >/dev/null 2>&1 || true
+        }
+        _xf_stil() {
+            xfconf-query -c xfce4-desktop -p "$1" -n -t int -s 5 >/dev/null 2>&1 || \
+                xfconf-query -c xfce4-desktop -p "$1" -s 5 >/dev/null 2>&1 || true
+        }
+        xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-mode -n -t bool -s true >/dev/null 2>&1 || true
+        _xf_wp /backdrop/screen0/monitorscreen/workspace0/last-image
+        _xf_stil /backdrop/screen0/monitorscreen/workspace0/image-style
+        if command -v xrandr >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
+            for _out in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
+                _xf_wp "/backdrop/screen0/monitor${_out}/workspace0/last-image"
+                _xf_stil "/backdrop/screen0/monitor${_out}/workspace0/image-style"
+            done
+        fi
+        for _prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$' || true); do
+            _xf_wp "$_prop"
+        done
+        for _prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'image-style$' || true); do
+            _xf_stil "$_prop"
+        done
+    fi
+fi
+
+mkdir -p "$(dirname "$FLAG")"
+printf '%s\n' "$SRC_VER" > "$FLAG"
+exit 0
+FLUTILK_EOF
+chmod 0755 config/includes.chroot/usr/local/bin/meles-flutbox-ilk-ayar.sh
+
+cat << 'FLUTOTURUM_EOF' > config/includes.chroot/usr/local/bin/meles-flutbox-oturum.sh
+#!/bin/bash
+# Flutbox (Ultra Hafif) X11 oturum başlatıcısı.
+# Fluxbox pencere yöneticisi + tint2 alt paneli + rofi başlatıcı + xterm.
+export MELES_FLUTBOX_SESSION=1
+export XDG_CURRENT_DESKTOP=Flutbox
+export XDG_SESSION_DESKTOP=flutbox
+export DESKTOP_SESSION=flutbox
+export XDG_SESSION_TYPE=x11
+export GTK_THEME="${GTK_THEME:-Arc-Dark}"
+export QT_STYLE_OVERRIDE="${QT_STYLE_OVERRIDE:-Fusion}"
+
+# D-Bus oturum veriyolu yoksa xfconf/xfdesktop için başlat.
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null 2>&1; then
+    eval "$(dbus-launch --sh-syntax --exit-with-session 2>/dev/null)" || true
+fi
+export DBUS_SESSION_BUS_ADDRESS
+
+if [ -x /usr/local/bin/meles-flutbox-ilk-ayar.sh ]; then
+    /usr/local/bin/meles-flutbox-ilk-ayar.sh >/dev/null 2>&1 || true
+fi
+
+# Hızlı ilk duvar kâğıdı (xfdesktop hazır olana kadar siyah ekranı önler).
+if command -v feh >/dev/null 2>&1 && [ -f /usr/share/backgrounds/meles/arkaplan5.png ]; then
+    feh --no-fehbg --bg-fill /usr/share/backgrounds/meles/arkaplan5.png >/dev/null 2>&1 &
+fi
+
+# Yetki istemleri için hafif polkit ajanı (varsa).
+for _polkit in /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 \
+               /usr/libexec/polkit-gnome-authentication-agent-1; do
+    if [ -x "$_polkit" ] && ! pgrep -f "$(basename "$_polkit")" >/dev/null 2>&1; then
+        "$_polkit" >/dev/null 2>&1 &
+        break
+    fi
+done
+
+# Ultra hafif alt panel: tint2. Fluxbox'dan önce başlar; böylece pencere
+# yöneticisi çalışma alanını panel payıyla birlikte hesaplar.
+TINT_PID=""
+TINT_RC="$HOME/.config/tint2/meles-flutbox.tint2rc"
+if command -v tint2 >/dev/null 2>&1 && [ -f "$TINT_RC" ] && ! pgrep -u "$USER" -x tint2 >/dev/null 2>&1; then
+    tint2 -c "$TINT_RC" >/dev/null 2>&1 &
+    TINT_PID=$!
+fi
+
+if command -v fluxbox >/dev/null 2>&1; then
+    fluxbox >/dev/null 2>&1 &
+    FB_PID=$!
+    XD_PID=""
+    # Fluxbox ve tint2 çalışma alanı (panel payı) hazır olduktan sonra
+    # xfdesktop masaüstü simgelerini ve duvar kâğıdını çizer.
+    if command -v xfdesktop >/dev/null 2>&1; then
+        sleep 0.8
+        xfdesktop --disable-wm-check >/dev/null 2>&1 &
+        XD_PID=$!
+    fi
+    wait "$FB_PID"
+    [ -n "$XD_PID" ] && kill "$XD_PID" 2>/dev/null || true
+    [ -n "$TINT_PID" ] && kill "$TINT_PID" 2>/dev/null || true
+    exit 0
+fi
+
+if command -v yad >/dev/null 2>&1; then
+    yad --error --title="Flutbox" --center \
+        --text="Fluxbox pencere yöneticisi bulunamadı.\n\nLütfen fluxbox paketinin kurulu olduğunu doğrulayın."
+fi
+exit 1
+FLUTOTURUM_EOF
+chmod 0755 config/includes.chroot/usr/local/bin/meles-flutbox-oturum.sh
+
+# ==============================================================================
+# MASAÜSTÜNE GÖRE ÇALIŞAN ORTAK UYUMLULUK KATMANI (GNOME + XFCE + KDE)
+# ==============================================================================
+UNIFIED_WRAPPERS="gnome-terminal gnome-system-monitor gnome-software gnome-screenshot gedit eog nautilus"
+mkdir -p config/includes.chroot/usr/local/bin
+
+cat << 'WRAPEOF' > config/includes.chroot/usr/local/bin/gnome-terminal
+#!/bin/bash
+case "${XDG_CURRENT_DESKTOP:-}" in
+    *KDE*)
+        args=()
+        for arg in "$@"; do
+            case "$arg" in
+                --) args+=("-e") ;;
+                --working-directory=*) args+=("--workdir" "${arg#*=}") ;;
+                --working-directory) args+=("--workdir") ;;
+                *) args+=("$arg") ;;
+            esac
+        done
+        if [ ${#args[@]} -eq 2 ] && [ "${args[0]}" = "--workdir" ]; then
+            exec konsole --workdir "${args[1]}"
+        fi
+        exec konsole "${args[@]}"
+        ;;
+    *XFCE*)
+        args=()
+        for arg in "$@"; do
+            case "$arg" in
+                --) args+=("-e") ;;
+                --working-directory=*) args+=("--working-directory=${arg#*=}") ;;
+                *) args+=("$arg") ;;
+            esac
+        done
+        exec xfce4-terminal "${args[@]}"
+        ;;
+    *Flutbox*|*FLUTBOX*)
+        args=()
+        for arg in "$@"; do
+            case "$arg" in
+                --) args+=("-e") ;;
+                --working-directory=*)
+                    args+=("-e" "bash" "-lc" "cd '${arg#*=}' && exec bash") ;;
+                --working-directory|--title|--geometry) ;;
+                --title=*|--geometry=*) ;;
+                *) args+=("$arg") ;;
+            esac
+        done
+        if [ ${#args[@]} -gt 0 ]; then
+            exec xterm -fa 'DejaVu Sans Mono' -fs 10 -bg '#0b1020' -fg '#e2e8f0' \
+                -T 'Meles Terminal' "${args[@]}"
+        fi
+        exec xterm -fa 'DejaVu Sans Mono' -fs 10 -bg '#0b1020' -fg '#e2e8f0' \
+            -T 'Meles Terminal'
+        ;;
+    *)
+        if [ -x /usr/bin/gnome-terminal ]; then
+            exec /usr/bin/gnome-terminal "$@"
+        fi
+        exec /usr/bin/gnome-terminal.wrapper "$@"
+        ;;
+esac
+WRAPEOF
+
+cat << 'WRAPEOF' > config/includes.chroot/usr/local/bin/gnome-system-monitor
+#!/bin/bash
+# Tek görev yöneticisi: tüm masaüstlerinde Meles Görev Yöneticisi'ne yönlendir.
+if [ -x /usr/local/bin/meles-tasking ]; then
+    exec /usr/local/bin/meles-tasking "$@"
+fi
+case "${XDG_CURRENT_DESKTOP:-}" in
+    *KDE*) exec plasma-systemmonitor "$@" ;;
+    *XFCE*) exec xfce4-taskmanager "$@" ;;
+    *) exec /usr/bin/gnome-system-monitor "$@" ;;
+esac
+WRAPEOF
+
+cat << 'WRAPEOF' > config/includes.chroot/usr/local/bin/gnome-software
+#!/bin/bash
+# GNOME Software canli sistemde kurulu gelmez; KDE'de Discover, diger masaustlerinde
+# hafif Meles Paket Kurma ve Guncelleme Merkezi kullanilir.
+case "${XDG_CURRENT_DESKTOP:-}" in
+    *KDE*)
+        if command -v plasma-discover >/dev/null 2>&1; then
+            for arg in "$@"; do
+                case "$arg" in
+                    --search=*) exec plasma-discover --search "${arg#*=}" ;;
+                esac
+            done
+            exec plasma-discover "$@"
+        fi
+        ;;
+esac
+exec /usr/local/bin/meles-guncelleme-merkezi "$@"
+WRAPEOF
+
+cat << 'WRAPEOF' > config/includes.chroot/usr/local/bin/gnome-screenshot
+#!/bin/bash
+case "${XDG_CURRENT_DESKTOP:-}" in
+    *KDE*) exec spectacle -r "$@" ;;
+    *XFCE*) exec xfce4-screenshooter -r "$@" ;;
+    *) exec /usr/bin/gnome-screenshot "$@" ;;
+esac
+WRAPEOF
+
+cat << 'WRAPEOF' > config/includes.chroot/usr/local/bin/gedit
+#!/bin/bash
+# gedit is not installed in the minimal live image; use the desktop's editor.
+case "${XDG_CURRENT_DESKTOP:-}" in
+    *KDE*) exec kate "$@" ;;
+    *XFCE*) exec mousepad "$@" ;;
+    *)
+        if [ -x /usr/bin/gedit ]; then
+            exec /usr/bin/gedit "$@"
+        fi
+        exec mousepad "$@"
+        ;;
+esac
+WRAPEOF
+
+cat << 'WRAPEOF' > config/includes.chroot/usr/local/bin/eog
+#!/bin/bash
+# eog is not installed in the minimal live image; use the desktop's viewer.
+case "${XDG_CURRENT_DESKTOP:-}" in
+    *KDE*)
+        if command -v gwenview >/dev/null 2>&1; then
+            exec gwenview "$@"
+        fi
+        exec ristretto "$@"
+        ;;
+    *XFCE*) exec ristretto "$@" ;;
+    *)
+        if [ -x /usr/bin/eog ]; then
+            exec /usr/bin/eog "$@"
+        fi
+        exec ristretto "$@"
+        ;;
+esac
+WRAPEOF
+
+cat << 'WRAPEOF' > config/includes.chroot/usr/local/bin/nautilus
+#!/bin/bash
+case "${XDG_CURRENT_DESKTOP:-}" in
+    *KDE*) exec dolphin "$@" ;;
+    *XFCE*) exec thunar "$@" ;;
+    *) exec /usr/bin/nautilus "$@" ;;
+esac
+WRAPEOF
+
+chmod 0755 \
+    config/includes.chroot/usr/local/bin/gnome-terminal \
+    config/includes.chroot/usr/local/bin/gnome-system-monitor \
+    config/includes.chroot/usr/local/bin/gnome-software \
+    config/includes.chroot/usr/local/bin/gnome-screenshot \
+    config/includes.chroot/usr/local/bin/gedit \
+    config/includes.chroot/usr/local/bin/eog \
+    config/includes.chroot/usr/local/bin/nautilus
 
 # ==============================================================================
 # GNOME SHELL VE MASAÜSTÜ ARAYÜZÜ TAM KARELEŞTİRME - GNOME GÖRÜNÜMÜ
 # ==============================================================================
-if [ "$MELES_MASAUSTU" != "gnome" ]; then
-    rm -f config/includes.chroot/usr/share/gnome-shell/theme/gnome-shell.css
-else
 cat << 'SHELLCSSEOF' >> config/includes.chroot/usr/share/gnome-shell/theme/gnome-shell.css
 * {
     border-radius: 0px !important;
@@ -1310,7 +2214,6 @@ cat << 'SHELLCSSEOF' >> config/includes.chroot/usr/share/gnome-shell/theme/gnome
     border: 1px solid #38bdf8 !important;
 }
 SHELLCSSEOF
-fi
 
 if [ -f config/includes.chroot/etc/environment ]; then
     sed -i '/^GTK_THEME=/d' config/includes.chroot/etc/environment
@@ -1322,10 +2225,6 @@ fi
 # ==============================================================================
 # TERMİNAL ZİFİRİ SİYAH DCONF SİSTEM PROFİLİ - GNOME GÖRÜNÜMÜ
 # ==============================================================================
-if [ "$MELES_MASAUSTU" != "gnome" ]; then
-    rm -f config/includes.chroot/etc/dconf/profile/user \
-          config/includes.chroot/etc/dconf/db/local.d/01-terminal
-else
 cat << 'DCONFEOF' > config/includes.chroot/etc/dconf/profile/user
 user-db:user
 system-db:local
@@ -1347,7 +2246,6 @@ font='JetBrains Mono 11'
 cell-width-scale=1.0
 cell-height-scale=1.0
 DCONFEOF
-fi
 
 # ==============================================================================
 # CANLI OTURUMDA SIYAH TERMİNAL, PANEL MÜHRÜ VE BİLDİRİM KİLİDİ
@@ -1358,9 +2256,6 @@ rm -f config/includes.chroot/etc/xdg/autostart/meles-theme-lock.desktop
 # ==============================================================================
 # TÜM PAKETLERDEN SONRA ÇALIŞAN FİNAL DERLEME KANCASI (99) - GNOME GÖRÜNÜMÜ
 # ==============================================================================
-if [ "$MELES_MASAUSTU" != "gnome" ]; then
-    rm -f config/hooks/normal/99-finalize-meles-schemas.hook.chroot
-else
 cat << 'HOOKEOF' > config/hooks/normal/99-finalize-meles-schemas.hook.chroot
 #!/bin/sh
 echo "[HOOK-99] Eklentiler kuruldu, GSettings ve DConf veritabanları son kez mühürleniyor..."
@@ -1368,7 +2263,6 @@ glib-compile-schemas /usr/share/glib-2.0/schemas/ || true
 dconf update || true
 HOOKEOF
 chmod +x config/hooks/normal/99-finalize-meles-schemas.hook.chroot
-fi
 
 # ==============================================================================
 # DEBIAN DUVAR KAĞITLARINI SİLME VE XML KAYDEDİCİSİ
@@ -1383,9 +2277,6 @@ rm -f /usr/share/gnome-background-properties/adwaita*.xml 2>/dev/null || true
 HOOKEOF
 chmod +x config/hooks/normal/12-remove-debian-wallpapers.hook.chroot
 
-if [ "$MELES_MASAUSTU" != "gnome" ]; then
-    rm -f config/includes.chroot/usr/share/gnome-background-properties/meles-wallpapers.xml
-else
 cat << 'XMLEOF' > config/includes.chroot/usr/share/gnome-background-properties/meles-wallpapers.xml
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
@@ -1417,7 +2308,6 @@ cat << 'XMLEOF' > config/includes.chroot/usr/share/gnome-background-properties/m
   </wallpaper>
 </wallpapers>
 XMLEOF
-fi
 
 # ==============================================================================
 # ÖZEL YAMA 1: DEBIAN İSİMLERİNİ SİLME & HOSTNAME demo YAPMA (meles@demo)
@@ -1462,7 +2352,7 @@ GRUB_TIMEOUT_STYLE=menu
 GRUB_TIMEOUT=10
 GRUB_GFXMODE=auto
 GRUB_GFXPAYLOAD_LINUX=keep
-GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10"
 GRUB_CMDLINE_LINUX=""
 GRUB_INSTALL_EOF
 
@@ -1506,7 +2396,7 @@ chmod +x config/hooks/normal/10-remove-debian.hook.chroot
 # ==============================================================================
 cat << 'HOOKEOF' > config/hooks/normal/15-meles-recovery-grub.hook.chroot
 #!/bin/sh
-# update-grub çalıştığında "Meles OS Kurtarma Menüsü" girdisini üretir.
+# update-grub çalıştığında "Meles Ayarlar ve Kurtarma Menüsü" girdisini üretir.
 cat > /etc/grub.d/40_meles_recovery << 'GRUBREC_EOF'
 #!/bin/sh
 set -e
@@ -1527,13 +2417,13 @@ if [ -z "$root_uuid" ] && [ -f /etc/fstab ]; then
 fi
 [ -n "$root_uuid" ] || exit 0
 cat << EOF
-menuentry 'Meles OS Kurtarma Menüsü' --class meles --class gnu-linux {
+menuentry 'Meles Ayarlar ve Kurtarma Menüsü' --class meles --class gnu-linux {
     load_video
     insmod gzio
     insmod part_gpt
     insmod ext2
     search --no-floppy --fs-uuid --set=root $root_uuid
-    linux /boot/vmlinuz-$kver root=UUID=$root_uuid ro quiet splash loglevel=3 meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service
+    linux /boot/vmlinuz-$kver root=UUID=$root_uuid ro quiet splash loglevel=3 panic=10 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service
     initrd /boot/initrd.img-$kver
 }
 EOF
@@ -1587,6 +2477,7 @@ fi
 FILES=("meles-hizli-yukleyici.sh" "meles_gorunum_insaa.sh")
 rm -f config/includes.chroot/usr/local/bin/meles-oyun-modu.sh \
       config/includes.chroot/usr/local/bin/meleskurulum.sh \
+      config/includes.chroot/usr/local/bin/meles_kurulum.py \
       config/includes.chroot/usr/local/bin/birlesmis_kurulum.sh \
       config/includes.chroot/usr/local/bin/birlesik_kurulum.sh
 for FILE in "${FILES[@]}"; do
@@ -1603,13 +2494,7 @@ done
 cat << 'HOOKEOF' > config/hooks/normal/11-meles-terminal-mods.hook.chroot
 #!/bin/sh
 echo "[HOOK] Meles Terminal ve Easter Egg modülleri yükleniyor..."
-
-apt-get update || true
-if [ -d /usr/share/plasma ]; then
-    apt-get install -y neofetch gwenview || true
-else
-    apt-get install -y neofetch eog || true
-fi
+# Ek paket kurulmaz; opsiyonel uygulamalar kurulumda kullanici secimine birakilir.
 
 mkdir -p /usr/share/meles-eggs
 
@@ -1623,12 +2508,8 @@ cat << 'ASCIIEOF' > /usr/share/meles-eggs/meles_ascii.txt
 ASCIIEOF
 
 cat << 'BASHRC_EOF' >> /etc/bash.bashrc
-alias masaustu-kapat="sudo systemctl isolate multi-user.target"
-alias masaustu-ac="sudo systemctl isolate graphical.target"
-alias neofetch="neofetch --source /usr/share/meles-eggs/meles_ascii.txt --ascii_colors 4 6"
-
-
-
+# Meles terminal ve easter egg modülleri; masaüstünü kapatan eski komutlar
+# kaldırıldı.
 BASHRC_EOF
 HOOKEOF
 chmod +x config/hooks/normal/11-meles-terminal-mods.hook.chroot

@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# MELES OS KURTARMA MENÜSÜ
+# MELES AYARLAR VE KURTARMA MENÜSÜ
 # Kurulum medyasından veya kurulu sistemden çalışır.
 # ==============================================================================
 
@@ -21,11 +21,20 @@ fi
 export TERM="${TERM:-linux}"
 export LC_ALL=C.UTF-8
 LOG="/var/log/meles-kurtarma.log"
+ISLEM="/usr/local/sbin/meles-kurtarma-islem.sh"
 ROOT_MNT="/mnt/meles-kurtarma-root"
 YEDEK_MNT="/mnt/meles-kurtarma-yedek"
 BACKUP_SRC_MNT=""
 BACKUP_DST_MNT=""
 ROOT_PART=""
+HATA_MOD=0
+[ "${MELES_KURTARMA_HATA:-0}" = "1" ] && HATA_MOD=1
+HATA_MESAJ="Bilgisayarınızda bir hata oluştu. Kurtarma menüsüne yönlendirildiniz."
+if [ -x "$ISLEM" ]; then
+    AYAR_MESAJ=$("$ISLEM" ayar-oku 2>/dev/null | sed -n 's/^hata_mesaji=//p' | head -n1 || true)
+    [ -n "$AYAR_MESAJ" ] && HATA_MESAJ="$AYAR_MESAJ"
+fi
+export MELES_KURTARMA_HATA="$HATA_MOD"
 mkdir -p /var/log 2>/dev/null || true
 touch "$LOG" 2>/dev/null || LOG=/dev/null
 
@@ -35,11 +44,15 @@ kaydet() {
 
 baslik() {
     clear
-    echo -e "\e[1;36m"
+    echo -e "\e[1;95m"
     echo "============================================================"
-    echo "                  MELES OS KURTARMA MENÜSÜ"
+    echo "             MELES AYARLAR VE KURTARMA MENÜSÜ"
     echo "============================================================"
     echo -e "\e[0m"
+    if [ "$HATA_MOD" = "1" ]; then
+        echo -e "\e[1;97;45m  ! $HATA_MESAJ  \e[0m"
+        echo
+    fi
     kaydet "$1"
 }
 
@@ -400,6 +413,112 @@ kurtarmayi_tamamla() {
 }
 
 # ------------------------------------------------------------------------------
+# 9. GRUB / ÖNYÜKLEME AYARLARI (metin arayüzü)
+# ------------------------------------------------------------------------------
+grub_ayarlari_menu() {
+    baslik "GRUB / önyükleme ayarları"
+    if [ ! -x "$ISLEM" ]; then
+        echo "Kurtarma işlem yardımcısı bulunamadı: $ISLEM"
+        bekle
+        return
+    fi
+    local bilgi timeout default style cmdline cevap
+    bilgi=$("$ISLEM" grub-oku 2>&1 || true)
+    echo "$bilgi"
+    echo
+    timeout=$(printf '%s\n' "$bilgi" | sed -n 's/^GRUB_TIMEOUT=//p' | head -n1)
+    default=$(printf '%s\n' "$bilgi" | sed -n 's/^GRUB_DEFAULT=//p' | head -n1)
+    style=$(printf '%s\n' "$bilgi" | sed -n 's/^GRUB_TIMEOUT_STYLE=//p' | head -n1)
+    cmdline=$(printf '%s\n' "$bilgi" | sed -n 's/^GRUB_CMDLINE_LINUX_DEFAULT=//p' | head -n1)
+    timeout="${timeout:-10}"
+    default="${default:-0}"
+    style="${style:-menu}"
+    echo "Değiştirmek istemediğiniz değer için Enter'a basın."
+    echo
+    read -r -p "Menü bekleme süresi (sn) [$timeout]: " cevap
+    timeout="${cevap:-$timeout}"
+    read -r -p "Varsayılan açılış girdisi [$default]: " cevap
+    default="${cevap:-$default}"
+    read -r -p "Bekleme modu (menu/countdown/hidden) [$style]: " cevap
+    style="${cevap:-$style}"
+    read -r -p "Çekirdek komut satırı [$cmdline]: " cevap
+    cmdline="${cevap:-$cmdline}"
+    echo
+    if onay "GRUB ayarları kaydedilip yapılandırma güncellensin mi?"; then
+        "$ISLEM" grub-yaz --timeout="$timeout" --default="$default" \
+            --style="$style" --cmdline="$cmdline" 2>&1 | tee -a "$LOG"
+        echo
+        if onay "GRUB önyükleyici (grub-install) şimdi yeniden kurulsun mu?"; then
+            "$ISLEM" grub-onar 2>&1 | tee -a "$LOG"
+        fi
+        echo
+        if onay "Sonraki açılış için kurtarma menüsü seçilsin mi?"; then
+            "$ISLEM" sonraki-kurtarma 2>&1 | tee -a "$LOG"
+        fi
+    else
+        echo "İptal edildi."
+    fi
+    echo
+    bekle
+}
+
+# ------------------------------------------------------------------------------
+# 10. KURTARMA AYARLARI (metin arayüzü)
+# ------------------------------------------------------------------------------
+kurtarma_ayarlari_menu() {
+    baslik "Kurtarma ayarları"
+    if [ ! -x "$ISLEM" ]; then
+        echo "Kurtarma işlem yardımcısı bulunamadı: $ISLEM"
+        bekle
+        return
+    fi
+    local bilgi grafik otomatik tanilama mesaj cevap
+    bilgi=$("$ISLEM" ayar-oku 2>&1 || true)
+    echo "$bilgi"
+    echo
+    grafik=$(printf '%s\n' "$bilgi" | sed -n 's/^grafik=//p' | head -n1)
+    otomatik=$(printf '%s\n' "$bilgi" | sed -n 's/^otomatik_yonlendirme=//p' | head -n1)
+    tanilama=$(printf '%s\n' "$bilgi" | sed -n 's/^tanilama_kaydet=//p' | head -n1)
+    mesaj=$(printf '%s\n' "$bilgi" | sed -n 's/^hata_mesaji=//p' | head -n1)
+    grafik="${grafik:-1}"
+    otomatik="${otomatik:-1}"
+    tanilama="${tanilama:-1}"
+    mesaj="${mesaj:-$HATA_MESAJ}"
+    echo
+    read -r -p "Görsel kurtarma menüsü etkin olsun mu? [e/h] (şu an: $grafik): " cevap
+    case "$cevap" in e|E) grafik=1 ;; h|H) grafik=0 ;; esac
+    read -r -p "Hata durumunda kurtarma menüsü açılsın mı? [e/h] (şu an: $otomatik): " cevap
+    case "$cevap" in e|E) otomatik=1 ;; h|H) otomatik=0 ;; esac
+    read -r -p "Hata tanılama raporu otomatik kaydedilsin mi? [e/h] (şu an: $tanilama): " cevap
+    case "$cevap" in e|E) tanilama=1 ;; h|H) tanilama=0 ;; esac
+    read -r -p "Hata mesajı [$mesaj]: " cevap
+    mesaj="${cevap:-$mesaj}"
+    echo
+    if onay "Kurtarma ayarları kaydedilsin mi?"; then
+        "$ISLEM" ayar-yaz "grafik=$grafik" "otomatik_yonlendirme=$otomatik" \
+            "tanilama_kaydet=$tanilama" "hata_mesaji=$mesaj" 2>&1 | tee -a "$LOG"
+        HATA_MESAJ="$mesaj"
+    else
+        echo "İptal edildi."
+    fi
+    echo
+    bekle
+}
+
+# ------------------------------------------------------------------------------
+# 11. SİSTEMİ KAPAT
+# ------------------------------------------------------------------------------
+sistemi_kapat() {
+    baslik "Kapatılıyor"
+    echo "Sistem kapatılıyor..."
+    sync
+    temizlik
+    trap - EXIT
+    sleep 1
+    systemctl poweroff
+}
+
+# ------------------------------------------------------------------------------
 # ANA MENÜ
 # ------------------------------------------------------------------------------
 while true; do
@@ -412,8 +531,11 @@ while true; do
     echo "  6) Root terminale geç"
     echo "  7) Yeniden başlat"
     echo "  8) Kurtarmayı tamamla"
+    echo "  9) GRUB / önyükleme ayarları"
+    echo " 10) Kurtarma ayarları"
+    echo " 11) Sistemi kapat"
     echo
-    read -r -p "Seçiminiz [1-8]: " secim
+    read -r -p "Seçiminiz [1-11]: " secim
     case "$secim" in
         1) sistem_onar ;;
         2) veri_yedekle ;;
@@ -423,6 +545,9 @@ while true; do
         6) root_terminal ;;
         7) yeniden_baslat ;;
         8) kurtarmayi_tamamla ;;
+        9) grub_ayarlari_menu ;;
+        10) kurtarma_ayarlari_menu ;;
+        11) sistemi_kapat ;;
         *) echo "Geçersiz seçim."; sleep 1 ;;
     esac
 done

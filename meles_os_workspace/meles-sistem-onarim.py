@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
+import os
 import sys
 
 from PyQt5.QtCore import QProcess
-from PyQt5.QtGui import QTextCursor
+from PyQt5.QtGui import QColor, QPalette, QTextCursor
 from PyQt5.QtWidgets import (
     QApplication,
     QFrame,
@@ -18,9 +19,34 @@ from PyQt5.QtWidgets import (
 )
 
 
+
+def apply_dark_palette(app=None):
+    app = app or QApplication.instance()
+    if app is None:
+        return
+    pal = QPalette()
+    pal.setColor(QPalette.Window, QColor("#000000"))
+    pal.setColor(QPalette.WindowText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Base, QColor("#0a0a0a"))
+    pal.setColor(QPalette.AlternateBase, QColor("#141414"))
+    pal.setColor(QPalette.ToolTipBase, QColor("#0a0a0a"))
+    pal.setColor(QPalette.ToolTipText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Text, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Button, QColor("#0f0f0f"))
+    pal.setColor(QPalette.ButtonText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.BrightText, QColor("#ffffff"))
+    pal.setColor(QPalette.Highlight, QColor("#e5e5e5"))
+    pal.setColor(QPalette.HighlightedText, QColor("#000000"))
+    pal.setColor(QPalette.Disabled, QPalette.WindowText, QColor("#666666"))
+    pal.setColor(QPalette.Disabled, QPalette.Text, QColor("#666666"))
+    pal.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#666666"))
+    app.setPalette(pal)
+
+
 class RepairWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        apply_dark_palette()
         self.setWindowTitle("Meles Sistem Onarımı")
         self.resize(800, 650)
         self.setMinimumSize(640, 520)
@@ -99,6 +125,9 @@ class RepairWindow(QMainWindow):
             }
             QProgressBar { max-height:5px; border:0; background:#28313c; }
             QProgressBar::chunk { background:#49a9ff; }
+            QLabel { color: #e2e8f0; background: transparent; }
+            QDialog, QMessageBox { background-color: #11151b; color: #f3f6fa; }
+            QMessageBox QLabel { color: #f3f6fa; }
             """
         )
         self.load_diagnostics()
@@ -147,9 +176,21 @@ class RepairWindow(QMainWindow):
             return
         if action == "drivers":
             process = QProcess(self)
-            if not process.startDetached(
-                "python3", ["/usr/local/bin/meles_surucu_merkezi.py"]
-            ):
+            target = "/usr/local/bin/meles_surucu_merkezi.py"
+            is_elf = False
+            try:
+                with open(target, "rb") as fh:
+                    is_elf = fh.read(4) == b"\x7fELF"
+            except OSError:
+                pass
+            started = (
+                process.startDetached(target, [])
+                if is_elf
+                else process.startDetached("/usr/local/bin/meles-surucu-merkezi", [])
+                if os.path.exists("/usr/local/bin/meles-surucu-merkezi")
+                else process.startDetached("python3", [target])
+            )
+            if not started:
                 QMessageBox.warning(self, "Açılamadı", "Sürücü kurma merkezi başlatılamadı.")
             return
 
@@ -221,6 +262,7 @@ class RepairWindow(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    apply_dark_palette(app)
     window = RepairWindow()
     window.show()
     sys.exit(app.exec_())

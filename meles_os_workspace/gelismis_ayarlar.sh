@@ -108,7 +108,7 @@ elif [ "$1" == "--advanced-theme" ]; then
 elif [ "$1" == "--set-theme" ]; then
     DEGERLER=$(yad --form --title="İkon ve Buton Düzeni" --width=450 --center \
         --text="Sistem ikonlarını ve pencere butonlarını ayarlayın:" \
-        --field="Pencere Butonları:CB" "Windows Stili (Sağda)!macOS Stili (Solda)" \
+        --field="Pencere Butonları:CB" "Windows Stili (Sağda)!Meles Aqua Stili (Solda)" \
         --field="İkon Paketi:CB" "Papirus-Dark!Papirus!Yaru" \
         --button="Uygula:0" --button="İptal:1")
     if [ $? -eq 0 ]; then
@@ -324,9 +324,9 @@ elif [ "$1" == "--boot-opts" ]; then
         pkexec bash -c "
             sed -i \"s/GRUB_TIMEOUT=.*/GRUB_TIMEOUT=$TIMEOUT/\" /etc/default/grub;
             if [ \"$MOD\" == \"Animasyonlu (Sessiz)\" ]; then
-                sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash\"/' /etc/default/grub
+                sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash panic=10 panic_print=0x3f\"/' /etc/default/grub
             else
-                sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=\"\"/' /etc/default/grub
+                sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=\"panic=10 panic_print=0x3f\"/' /etc/default/grub
             fi
             update-grub
         "

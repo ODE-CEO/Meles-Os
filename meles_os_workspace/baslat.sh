@@ -16,37 +16,6 @@ hata_yakala() {
 trap hata_yakala ERR
 exec > >(tee -a "$LOG_DOSYASI") 2>&1
 
-# ==============================================================================
-# MASAÜSTÜ GÖRÜNÜMÜ SEÇİMİ (GNOME / KDE / XFCE)
-# ==============================================================================
-MELES_MASAUSTU="${MELES_MASAUSTU:-}"
-if [ -t 0 ]; then
-    while true; do
-        echo ""
-        echo "========================================================================"
-        echo " Meles OS hangi masaüstü görünümüyle derlensin?"
-        echo "   1) gnome  - GNOME (mevcut Titanium görünümü)"
-        echo "   2) kde    - KDE Plasma görünümü"
-        echo "   3) xfce   - XFCE (Modern Meles görünümü)"
-        echo "========================================================================"
-        read -r -p "Seçiminiz [gnome/kde/xfce] (varsayılan: gnome): " masaustu_secim || masaustu_secim="gnome"
-        masaustu_secim="${masaustu_secim:-gnome}"
-        case "${masaustu_secim,,}" in
-            1|g|gnome) MELES_MASAUSTU="gnome"; break ;;
-            2|k|kde|plasma) MELES_MASAUSTU="kde"; break ;;
-            3|x|xfce|xfce4) MELES_MASAUSTU="xfce"; break ;;
-            *) echo "Geçersiz seçim: '$masaustu_secim'. Lütfen gnome, kde veya xfce yazın." ;;
-        esac
-    done
-fi
-case "${MELES_MASAUSTU,,}" in
-    kde|plasma|2) MELES_MASAUSTU="kde" ;;
-    xfce|xfce4|3) MELES_MASAUSTU="xfce" ;;
-    *) MELES_MASAUSTU="gnome" ;;
-esac
-export MELES_MASAUSTU
-echo ">>> Masaüstü görünümü seçildi: $MELES_MASAUSTU"
-
 echo ">>> [1/11] Sistem paketleri ve araçlar doğrulanıyor..."
 apt update -qq
 apt install -y live-build debootstrap curl wget coreutils imagemagick unzip zip fonts-dejavu-core syslinux-common -qq
@@ -90,22 +59,22 @@ set timeout=15
 set timeout_style=menu
 
 menuentry "1 - Live Oturum" --class meles {
-    linux /live/vmlinuz boot=live components zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=20 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
+    linux /live/vmlinuz boot=live components zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=20 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
     initrd /live/initrd.img
 }
 
 menuentry "2 - Meles OS Kurulum" --class meles {
-    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=install systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
+    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=install systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
     initrd /live/initrd.img
 }
 
 menuentry "3 - Kurtarma menusune git" --class meles {
-    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
+    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
     initrd /live/initrd.img
 }
 
 menuentry "4 - Guvenli mod (Live, nomodeset)" --class meles {
-    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
+    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic=10 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
     initrd /live/initrd.img
 }
 
@@ -151,7 +120,7 @@ title-color: "#f4f7ff"
 }
 
 + label {
-    text = "MELES OS 26B40  -  Canli oturum veya kurulum secin"
+    text = "MELES OS  -  Canli oturum veya kurulum secin"
     font = "Meles Menu Regular 20"
     color = "#d8d8d8"
     align = "center"
@@ -180,7 +149,7 @@ convert -size 960x540 xc:'#0a0a12' \
     \( "$ASIL_DIZIN/meleslogo.png" -resize 220x220 \) \
     -gravity center -geometry +0-60 -composite \
     -fill '#38bdf8' -font DejaVu-Sans-Bold -pointsize 26 \
-    -gravity center -annotate +0+110 "MELES OS 26B40" \
+    -gravity center -annotate +0+110 "MELES OS" \
     -fill '#b8b8b8' -font DejaVu-Sans -pointsize 16 \
     -gravity center -annotate +0+150 "Güvenli, Hızlı ve Modern Debian Tabanlı İşletim Sistemi" \
     -type TrueColor -depth 8 PNG24:config/bootloaders/grub-pc/splash.png
@@ -210,7 +179,7 @@ mkdir -p config/bootloaders/isolinux
 cat << 'ISO_EOF' > config/bootloaders/isolinux/menu.cfg
 menu hshift 0
 menu width 82
-menu title MELES OS 26B40 SIFIR - BOOT
+menu title MELES OS - BOOT
 menu background splash.png
 menu color title * #FFFFFFFF *
 menu color border * #00000000 #00000000 none
@@ -220,22 +189,22 @@ menu color unsel * #FFD8D8D8 * none
 label live
     menu label 1 - Live Oturum
     kernel /live/vmlinuz
-    append initrd=/live/initrd.img boot=live components zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=20 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
+    append initrd=/live/initrd.img boot=live components zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=20 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
 
 label install
     menu label 2 - Meles OS Kurulum
     kernel /live/vmlinuz
-    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=install systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
+    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=install systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
 
 label recovery
     menu label 3 - Kurtarma menusune git
     kernel /live/vmlinuz
-    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
+    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
 
 label failsafe
     menu label 4 - Guvenli mod (Live, nomodeset)
     kernel /live/vmlinuz
-    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
+    append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic=10 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
 
 label firmware
     menu label 5 - BIOS / UEFI ayarlarina don (yeniden baslat)

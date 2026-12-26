@@ -284,6 +284,10 @@ if [ "$UZANTI_KUCUK" == "pdf" ]; then
         --button="Uygula:0" --button="İptal:1")
 
     if [ $? -eq 0 ] && [ -n "$ISLEM" ]; then
+        if ! command -v gs >/dev/null 2>&1; then
+            notify-send "Meles PDF" "PDF sıkıştırma için ghostscript paketini Meles Paket Merkezi'nden kurun." -i dialog-warning -t 4000
+            exit 1
+        fi
         KOD=$(echo "$ISLEM" | awk -F'|' '{print $2}')
         CIKTI="$DIR_NAME/${BASE_NAME}_sikistirilmis.pdf"
         notify-send "Meles PDF" "PDF sıkıştırılıyor, lütfen bekleyin..." -i x-office-document -t 2500
@@ -401,6 +405,10 @@ case "$ISLEM" in
         notify-send "Meles Görünüm" "Duvar kağıdı güncellendi." -i preferences-desktop-wallpaper
         ;;
     compress)
+        if ! command -v gs >/dev/null 2>&1; then
+            notify-send "Meles PDF" "PDF sıkıştırma için ghostscript paketini Meles Paket Merkezi'nden kurun." -i dialog-warning
+            exit 1
+        fi
         DIR_NAME=$(dirname "$SECILI")
         BASE_NAME="${SECILI##*/}"
         BASE_NAME="${BASE_NAME%.*}"

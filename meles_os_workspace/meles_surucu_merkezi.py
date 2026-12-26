@@ -22,7 +22,7 @@ os.environ.setdefault("QT_XCB_GL_INTEGRATION", "none")
 os.environ.setdefault("QT_STYLE_OVERRIDE", "Fusion")
 
 from PyQt5.QtCore import QProcess, Qt
-from PyQt5.QtGui import QIcon, QPixmap, QTextCursor
+from PyQt5.QtGui import QColor, QIcon, QPalette, QPixmap, QTextCursor
 from PyQt5.QtWidgets import (
     QApplication,
     QFrame,
@@ -39,7 +39,31 @@ from PyQt5.QtWidgets import (
 )
 
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+SCRIPT_DIR = Path(globals().get("__file__", sys.argv[0] if sys.argv else "/usr/local/bin/meles_surucu_merkezi.py")).resolve().parent
+
+
+
+def apply_dark_palette(app=None):
+    app = app or QApplication.instance()
+    if app is None:
+        return
+    pal = QPalette()
+    pal.setColor(QPalette.Window, QColor("#000000"))
+    pal.setColor(QPalette.WindowText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Base, QColor("#0a0a0a"))
+    pal.setColor(QPalette.AlternateBase, QColor("#141414"))
+    pal.setColor(QPalette.ToolTipBase, QColor("#0a0a0a"))
+    pal.setColor(QPalette.ToolTipText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Text, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Button, QColor("#0f0f0f"))
+    pal.setColor(QPalette.ButtonText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.BrightText, QColor("#ffffff"))
+    pal.setColor(QPalette.Highlight, QColor("#e5e5e5"))
+    pal.setColor(QPalette.HighlightedText, QColor("#000000"))
+    pal.setColor(QPalette.Disabled, QPalette.WindowText, QColor("#666666"))
+    pal.setColor(QPalette.Disabled, QPalette.Text, QColor("#666666"))
+    pal.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#666666"))
+    app.setPalette(pal)
 
 
 def find_logo_path() -> str:
@@ -274,6 +298,7 @@ def scan_driver_items():
 class MelesDriverCenter(QMainWindow):
     def __init__(self):
         super().__init__()
+        apply_dark_palette()
         self.setWindowTitle("Meles Sürücü Kurma Merkezi")
         self.setMinimumSize(860, 620)
         self.resize(1000, 720)
@@ -632,13 +657,18 @@ class MelesDriverCenter(QMainWindow):
                 background-color: #131b29;
             }
             QProgressBar::chunk { background-color: #38bdf8; border-radius: 3px; }
-            QScrollArea { background-color: transparent; }
+            QScrollArea { background-color: #090d14; border: none; }
+            QScrollArea > QWidget > QWidget { background-color: #090d14; color: #e2e8f0; }
+            QLabel { color: #e2e8f0; background-color: transparent; }
+            QDialog, QMessageBox { background-color: #080c12; color: #f5f5f5; }
+            QMessageBox QLabel { color: #f5f5f5; }
             """
         )
 
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    apply_dark_palette(app)
     win = MelesDriverCenter()
     win.show()
     sys.exit(app.exec_())

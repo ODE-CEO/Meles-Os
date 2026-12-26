@@ -13,32 +13,36 @@ if [ -z "$install_home" ] || [ "$install_home" = "/" ]; then
     exit 0
 fi
 
-gdm_config=/etc/gdm3/custom.conf
-if [ -f "$gdm_config" ]; then
-    temporary_config=$(mktemp "${gdm_config}.XXXXXX")
-    if awk -v user="$install_user" '
-        /^\[daemon\]$/ {
-            print
-            print "AutomaticLoginEnable=true"
-            print "AutomaticLogin=" user
-            found=1
-            next
-        }
-        /^AutomaticLoginEnable=/ || /^AutomaticLogin=/ { next }
-        { print }
-        END {
-            if (!found) {
-                print "[daemon]"
+# Kurulum sihirbazı otomatik girişi açıkça kapattıysa (AutomaticLoginEnable=false)
+# bunu ezme; aksi halde Debian gdm3 birincil dosyası daemon.conf dahil güncelle.
+if ! grep -qs '^AutomaticLoginEnable=false' /etc/gdm3/daemon.conf /etc/gdm3/custom.conf; then
+    for gdm_config in /etc/gdm3/daemon.conf /etc/gdm3/custom.conf; do
+        [ -f "$gdm_config" ] || continue
+        temporary_config=$(mktemp "${gdm_config}.XXXXXX")
+        if awk -v user="$install_user" '
+            /^\[daemon\]$/ {
+                print
                 print "AutomaticLoginEnable=true"
                 print "AutomaticLogin=" user
+                found=1
+                next
             }
-        }
-    ' "$gdm_config" > "$temporary_config"; then
-        chmod 0644 "$temporary_config"
-        mv "$temporary_config" "$gdm_config" || rm -f "$temporary_config"
-    else
-        rm -f "$temporary_config"
-    fi
+            /^AutomaticLoginEnable=/ || /^AutomaticLogin=/ { next }
+            { print }
+            END {
+                if (!found) {
+                    print "[daemon]"
+                    print "AutomaticLoginEnable=true"
+                    print "AutomaticLogin=" user
+                }
+            }
+        ' "$gdm_config" > "$temporary_config"; then
+            chmod 0644 "$temporary_config"
+            mv "$temporary_config" "$gdm_config" || rm -f "$temporary_config"
+        else
+            rm -f "$temporary_config"
+        fi
+    done
 fi
 
 # Masaüstünden debian-installer ikonlarını kaldır
@@ -48,13 +52,17 @@ rm -f "$install_home/Desktop/install-debian.desktop"
 rm -f "$install_home/Masaüstü/install-debian.desktop"
 rm -f /usr/share/applications/debian-installer-launcher.desktop
 
-# Kurulumdan sonra Meles Kurulum Sihirbazı masaüstünden kalkar
-rm -f "$install_home/Desktop/Meles_OS_Kurulum.desktop"
-rm -f "$install_home/Masaüstü/Meles_OS_Kurulum.desktop"
+# Kurulumdan sonra Meles Kurulum Sihirbazı masaüstünden kalkar; diğer
+# uygulama kısayolları Meles Merkez içinden açılır.
+for dir in "$install_home/Desktop" "$install_home/Masaüstü" /etc/skel/Desktop /etc/skel/Masaüstü; do
+    rm -f "$dir/Meles_OS_Kurulum.desktop" \
+          "$dir/Meles_Yedekleme.desktop" \
+          "$dir/Meles_Telefon_Baglantisi.desktop" \
+          "$dir/Kisisel_Klasor.desktop"
+done
 rm -f /usr/share/applications/Meles_OS_Kurulum.desktop
-rm -f /etc/skel/Desktop/Meles_OS_Kurulum.desktop
-rm -f /etc/skel/Masaüstü/Meles_OS_Kurulum.desktop
 
-# Karşılama ekranı her zaman açılacak, autostart dosyasını koru (kaldırma yok)
+# Karşılama ekranı ilk oturumda bir kez açılır; skel autostart girdisi korunur
+# ve ilk çalıştırmadan sonra kullanıcı tarafından otomatik olarak kaldırılır.
 rm -f "$install_home/.config/autostart/meles-first-run.desktop"
 rm -f /etc/xdg/autostart/meles-first-run.desktop

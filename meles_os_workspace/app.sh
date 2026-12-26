@@ -28,7 +28,7 @@ mkdir -p "$HEDEF_APPS" "$HEDEF_BIN" "$HEDEF_SHARE" "$HEDEF_AUTOSTART" "$HEDEF_XD
 
 # Sistemin Varsayılan Versiyonunu İşleme 🏷️
 mkdir -p config/includes.chroot/etc
-echo "26B40" > config/includes.chroot/etc/meles-version
+echo "26S03" > config/includes.chroot/etc/meles-version
 
 # 1. Meles UI Görünüm Motoru 🎨
 mkdir -p "$HEDEF_SHARE/meles_gorunum"
@@ -86,7 +86,9 @@ StartupNotify=true
 DSK_EOF
     chmod +x "$K_WELCOME"
 
-    # Açılışta Otomatik Başlatma (Autostart) 🚀
+    # Karşılama ekranı yalnızca yeni kullanıcının ilk oturumunda bir kez açılır.
+    # Betik ilk çalıştırmadan sonra bu kullanıcı autostart girdisini kendisi siler;
+    # sistem geneline (etc/xdg/autostart) eklenmez, böylece her oturumda açılmaz.
     cat << AUTO_EOF > "$HEDEF_AUTOSTART/meles-karsilama.desktop"
 [Desktop Entry]
 Type=Application
@@ -99,11 +101,7 @@ Comment=Meles OS Başlangıç ve Karşılama Ekranı
 Icon=preferences-system
 AUTO_EOF
     chmod +x "$HEDEF_AUTOSTART/meles-karsilama.desktop"
-    # Karşılama ekranı sistem genelinde de otomatik başlasın; kullanıcı
-    # kendi autostart girdisini silebilse bile bu girdi her oturumda çalışır.
-    cp "$HEDEF_AUTOSTART/meles-karsilama.desktop" \
-        "$HEDEF_XDG_AUTOSTART/meles-karsilama.desktop"
-    chmod +x "$HEDEF_XDG_AUTOSTART/meles-karsilama.desktop"
+    rm -f "$HEDEF_XDG_AUTOSTART/meles-karsilama.desktop"
 fi
 
 # 3. Gelişmiş Ayarlar (Kontrol Merkezi & Python Modern Menü) ⚙️
@@ -144,7 +142,7 @@ if [ -f "$KAYNAK_DIZIN/guncelleme_merkezi.sh" ]; then
         "$HEDEF_BIN/meles-guncelleme-merkezi"
     chmod +x "$HEDEF_BIN/meles-guncelleme-merkezi"
 
-    rm -f "$HEDEF_APPS/Meles_Guncelleme_Merkezi.desktop"
+    # Meles_Guncelleme_Merkezi.desktop korunur (uygulama güncelleme merkezi).
     K_GUNCELLE="$HEDEF_APPS/Meles_Paket_Guncelleme.desktop"
     cat << DSK_EOF > "$K_GUNCELLE"
 [Desktop Entry]
@@ -223,24 +221,14 @@ DSK_EOF
     chmod +x "$K_BAGLANTI"
 fi
 
-# 8. SİSTEM VE BİLDİRİM BEKÇİSİ (SENTINEL AUTOSTART) 🛡️🔔
-if [ -f "$KAYNAK_DIZIN/meles_bekci.sh" ]; then
-    echo ">>> [APP.SH] 🛡️ Meles Akıllı Sistem Bekçisi kuruluyor ve açılışa bağlanıyor..."
-    cp "$KAYNAK_DIZIN/meles_bekci.sh" "$HEDEF_BIN/meles-bekci"
-    chmod +x "$HEDEF_BIN/meles-bekci"
-
-    cat << AUTO_EOF > "$HEDEF_AUTOSTART/meles-bekci.desktop"
-[Desktop Entry]
-Type=Application
-Exec=/usr/local/bin/meles-bekci
-Hidden=false
-NoDisplay=false
-X-GNOME-Autostart-enabled=true
-Name=Meles Sistem Bekcisi
-Comment=Pil, RAM ve Guncelleme Bildirim Servisi
-AUTO_EOF
-    chmod +x "$HEDEF_AUTOSTART/meles-bekci.desktop"
-fi
+# 8. SİSTEM VE BİLDİRİM BEKÇİSİ (SYSTEMD SERVİSİ) 🛡️🔔
+# Meles sistem bekçisi (RAM/CPU/OOM/panik izleme, pil ve güncelleme bildirimi)
+# 02 modülünde /usr/local/sbin/meles-bekci ve meles-bekci.service olarak
+# kurulur. Eski kullanıcı otomatik başlatma kopyası kaldırılır; böylece ikinci
+# bir bekçi süreci çalışmaz.
+rm -f "$HEDEF_BIN/meles-bekci" \
+      "$HEDEF_AUTOSTART/meles-bekci.desktop" \
+      "$HEDEF_XDG_AUTOSTART/meles-bekci.desktop"
 
 # BÖLÜM 2'Yİ ÇAĞIR ⚡
 if [ -f "$KAYNAK_DIZIN/app_part2.sh" ]; then
