@@ -20,7 +20,7 @@ os.environ.setdefault("QT_XCB_GL_INTEGRATION", "none")
 os.environ.setdefault("QT_STYLE_OVERRIDE", "Fusion")
 
 from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QIcon, QPixmap
+from PyQt5.QtGui import QColor, QIcon, QPalette, QPixmap
 from PyQt5.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -42,8 +42,56 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+
+def apply_dark_palette(app=None):
+    """Qt'nin açık varsayılan paletinden kaynaklanan siyah/okunmayan yazıları engeller."""
+    app = app or QApplication.instance()
+    if app is None:
+        return
+    pal = QPalette()
+    pal.setColor(QPalette.Window, QColor("#000000"))
+    pal.setColor(QPalette.WindowText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Base, QColor("#0a0a0a"))
+    pal.setColor(QPalette.AlternateBase, QColor("#141414"))
+    pal.setColor(QPalette.ToolTipBase, QColor("#0a0a0a"))
+    pal.setColor(QPalette.ToolTipText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Text, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Button, QColor("#0f0f0f"))
+    pal.setColor(QPalette.ButtonText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.BrightText, QColor("#ffffff"))
+    pal.setColor(QPalette.Highlight, QColor("#e5e5e5"))
+    pal.setColor(QPalette.HighlightedText, QColor("#000000"))
+    pal.setColor(QPalette.Disabled, QPalette.WindowText, QColor("#666666"))
+    pal.setColor(QPalette.Disabled, QPalette.Text, QColor("#666666"))
+    pal.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#666666"))
+    app.setPalette(pal)
+
+
+SCRIPT_DIR = Path(globals().get("__file__", sys.argv[0] if sys.argv else "/usr/local/share/meles_karsilama/meles_ince_ayar_ui.py")).resolve().parent
 BACKEND_SH = SCRIPT_DIR / "meles_ince_ayar.sh"
+
+
+def resolve_command(cmd):
+    """Bash/Python yorumlayıcısıyla çağrılan hedefler ELF'e derlenmişse
+    doğrudan çalıştır; kaynak betikse yorumlayıcıyla başlat."""
+    if not cmd:
+        return cmd
+    first = cmd[0]
+    if first == "bash" and len(cmd) >= 2 and os.path.exists(cmd[1]) and os.access(cmd[1], os.X_OK):
+        try:
+            with open(cmd[1], "rb") as f:
+                if f.read(4) == b"\x7fELF":
+                    return [cmd[1], *cmd[2:]]
+        except OSError:
+            pass
+    if first == "python3" and len(cmd) >= 2 and os.path.exists(cmd[1]):
+        try:
+            with open(cmd[1], "rb") as f:
+                if f.read(4) == b"\x7fELF":
+                    return [cmd[1], *cmd[2:]]
+        except OSError:
+            pass
+    return cmd
 
 
 def find_logo() -> str:
@@ -83,6 +131,231 @@ def read_bool(schema: str, key: str, default: bool = False) -> bool:
     if val == "false":
         return False
     return default
+
+
+def detect_desktop() -> str:
+    env = ((os.environ.get("XDG_CURRENT_DESKTOP") or "") + " " + (os.environ.get("DESKTOP_SESSION") or "")).lower()
+    if "kde" in env or "plasma" in env:
+        return "kde"
+    if "xfce" in env:
+        return "xfce"
+    if "gnome" in env or "ubuntu" in env or "unity" in env:
+        return "gnome"
+    for proc, did in (("plasmashell", "kde"), ("xfce4-session", "xfce"), ("gnome-shell", "gnome")):
+        if run_cmd(["pgrep", "-x", proc], timeout=1):
+            return did
+    return "gnome"
+
+
+DESKTOP = detect_desktop()
+DESKTOP_LABEL = {"gnome": "GNOME", "xfce": "XFCE", "kde": "KDE Plasma"}.get(DESKTOP, "GNOME")
+
+
+def read_xfconf(channel: str, prop: str, default: str = "") -> str:
+    out = run_cmd(["xfconf-query", "-c", channel, "-p", prop], timeout=2)
+    return out if out else default
+
+
+def read_kde(file: str, group: str, key: str, default: str = "") -> str:
+    for cmd in ("kreadconfig5", "kreadconfig6"):
+        if shutil.which(cmd):
+            out = run_cmd([cmd, "--file", file, "--group", group, "--key", key, "--default", default], timeout=2)
+            return out if out else default
+    return default
+
+
+def read_ini_key(path: str, section: str, key: str, default: str = "") -> str:
+    try:
+        current = None
+        for raw in Path(os.path.expanduser(path)).read_text(errors="ignore").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("[") and line.endswith("]"):
+                current = line[1:-1]
+            elif current == section and "=" in line:
+                k, v = line.split("=", 1)
+                if k.strip() == key:
+                    return v.strip().strip('"')
+    except Exception:
+        pass
+    return default
+
+
+def read_kde_font(file: str, group: str, key: str, default: str) -> str:
+    spec = read_kde(file, group, key, "")
+    if not spec:
+        return default
+    parts = spec.split(",")
+    if len(parts) >= 2:
+        return f"{parts[0]} {parts[1]}"
+    return default
+
+
+def read_panel_position() -> str:
+    if DESKTOP == "xfce":
+        pos = read_xfconf("xfce4-panel", "/panels/panel-1/position", "")
+        if pos.startswith(("p=6", "p=9")):
+            return "Üst (Horizontal)"
+        if pos.startswith(("p=5", "p=7")):
+            return "Sol (Vertical)"
+        if pos.startswith(("p=1", "p=3")):
+            return "Sağ (Vertical)"
+        return "Alt (Horizontal)"
+    if DESKTOP == "kde":
+        try:
+            text = Path(os.path.expanduser("~/.config/plasma-org.kde.plasma.desktop-appletsrc")).read_text(errors="ignore")
+            m = re.search(r"^location=(top|left|right|bottom)\s*$", text, re.M)
+            if m:
+                return {"top": "Üst (Horizontal)", "left": "Sol (Vertical)", "right": "Sağ (Vertical)"}.get(m.group(1), "Alt (Horizontal)")
+        except Exception:
+            pass
+        return "Alt (Horizontal)"
+    code = read_gsetting("org.gnome.shell.extensions.dash-to-panel", "panel-position", "BOTTOM")
+    return {"TOP": "Üst (Horizontal)", "LEFT": "Sol (Vertical)", "RIGHT": "Sağ (Vertical)"}.get(code, "Alt (Horizontal)")
+
+
+def read_panel_size_int() -> int:
+    try:
+        if DESKTOP == "xfce":
+            return max(22, min(64, int(read_xfconf("xfce4-panel", "/panels/panel-1/size", "40"))))
+        if DESKTOP == "kde":
+            try:
+                text = Path(os.path.expanduser("~/.config/plasma-org.kde.plasma.desktop-appletsrc")).read_text(errors="ignore")
+                m = re.search(r"^thickness=(\d+)\s*$", text, re.M)
+                if m:
+                    return max(22, min(64, int(m.group(1))))
+            except Exception:
+                pass
+            return 40
+        return max(22, min(64, int(read_gsetting("org.gnome.shell.extensions.dash-to-panel", "panel-size", "32"))))
+    except Exception:
+        return 32 if DESKTOP == "gnome" else 40
+
+
+def read_panel_opacity() -> int:
+    if DESKTOP == "gnome":
+        try:
+            op = float(read_gsetting("org.gnome.shell.extensions.dash-to-panel", "trans-panel-opacity", "1.0"))
+            return max(30, min(100, int(op * 100)))
+        except Exception:
+            return 100
+    if DESKTOP == "xfce":
+        raw = read_xfconf("xfce4-panel", "/panels/panel-1/background-rgba", "")
+        parts = raw.split()
+        if len(parts) >= 4:
+            try:
+                return max(30, min(100, int(float(parts[-1]) * 100)))
+            except Exception:
+                pass
+    return 100
+
+
+def read_panel_autohide() -> bool:
+    if DESKTOP == "xfce":
+        try:
+            return int(read_xfconf("xfce4-panel", "/panels/panel-1/autohide-behavior", "0")) != 0
+        except Exception:
+            return False
+    if DESKTOP == "kde":
+        return False
+    return read_bool("org.gnome.shell.extensions.dash-to-panel", "intellihide", False)
+
+
+def read_label_mode() -> str:
+    if DESKTOP == "xfce":
+        return "Etiketleri Göster" if read_xfconf("xfce4-panel", "/plugins/plugin-3/show-labels", "false").lower() == "true" else "Yalnızca İkonlar (Varsayılan)"
+    if DESKTOP == "kde":
+        try:
+            text = Path(os.path.expanduser("~/.config/plasma-org.kde.plasma.desktop-appletsrc")).read_text(errors="ignore")
+            if "plugin=org.kde.plasma.taskmanager" in text and "plugin=org.kde.plasma.icontasks" not in text:
+                return "Etiketleri Göster"
+        except Exception:
+            pass
+        return "Yalnızca İkonlar (Varsayılan)"
+    if read_gsetting("org.gnome.shell.extensions.dash-to-panel", "group-apps", "true") == "false":
+        return "Etiketleri Göster"
+    return "Yalnızca İkonlar (Varsayılan)"
+
+
+def read_menu_position() -> str:
+    if DESKTOP in ("xfce", "kde"):
+        return "Solda"
+    if read_gsetting("org.gnome.shell.extensions.arcmenu", "position-in-panel", "Center") == "Left":
+        return "Solda"
+    return "Ortada (Windows Tarzı)"
+
+
+def read_clock_values():
+    if DESKTOP == "xfce":
+        fmt = read_xfconf("xfce4-panel", "/plugins/plugin-7/digital-format", "%H:%M")
+        return (
+            "12 Saat (AM/PM)" if ("%p" in fmt or "%I" in fmt) else "24 Saat",
+            "%S" in fmt,
+            any(t in fmt for t in ("%d", "%m", "%Y")),
+            any(t in fmt for t in ("%A", "%a")),
+        )
+    if DESKTOP == "kde":
+        return "24 Saat", True, True, True
+    return (
+        "12 Saat (AM/PM)" if read_gsetting("org.gnome.desktop.interface", "clock-format", "24h") == "12h" else "24 Saat",
+        read_bool("org.gnome.desktop.interface", "clock-show-seconds", True),
+        read_bool("org.gnome.desktop.interface", "clock-show-date", True),
+        read_bool("org.gnome.desktop.interface", "clock-show-weekday", True),
+    )
+
+
+def read_gtk_theme() -> str:
+    if DESKTOP == "xfce":
+        return read_xfconf("xsettings", "/Net/ThemeName", "Arc-Dark")
+    if DESKTOP == "kde":
+        return read_ini_key("~/.config/gtk-3.0/settings.ini", "Settings", "gtk-theme-name", "Breeze-Dark")
+    return read_gsetting("org.gnome.desktop.interface", "gtk-theme", "Adwaita-dark")
+
+
+def read_icon_theme() -> str:
+    if DESKTOP == "xfce":
+        return read_xfconf("xsettings", "/Net/IconThemeName", "Papirus-Dark")
+    if DESKTOP == "kde":
+        return read_kde("kdeglobals", "Icons", "Theme", "Papirus-Dark")
+    return read_gsetting("org.gnome.desktop.interface", "icon-theme", "Papirus-Dark")
+
+
+def read_cursor_theme() -> str:
+    if DESKTOP == "xfce":
+        return read_xfconf("xsettings", "/Net/CursorThemeName", "Adwaita")
+    if DESKTOP == "kde":
+        return read_kde("kcminputrc", "Mouse", "cursorTheme", "Adwaita")
+    return read_gsetting("org.gnome.desktop.interface", "cursor-theme", "Adwaita")
+
+
+def read_dark_pref() -> bool:
+    if DESKTOP in ("xfce", "kde"):
+        return True
+    return read_gsetting("org.gnome.desktop.interface", "color-scheme", "prefer-dark") == "prefer-dark"
+
+
+def read_fonts():
+    if DESKTOP == "xfce":
+        return (
+            read_xfconf("xsettings", "/Gtk/FontName", "Inter 11"),
+            "Inter 11",
+            read_xfconf("xsettings", "/Gtk/MonospaceFontName", "JetBrains Mono 11"),
+            read_xfconf("xfwm4", "/general/title_font", "Inter Bold 11"),
+        )
+    if DESKTOP == "kde":
+        return (
+            read_kde_font("kdeglobals", "General", "font", "Inter 11"),
+            "Inter 11",
+            read_kde_font("kdeglobals", "General", "fixed", "JetBrains Mono 11"),
+            read_kde_font("kdeglobals", "WM", "activeFont", "Inter Bold 11"),
+        )
+    return (
+        read_gsetting("org.gnome.desktop.interface", "font-name", "Inter 11"),
+        read_gsetting("org.gnome.desktop.interface", "document-font-name", "Inter 11"),
+        read_gsetting("org.gnome.desktop.interface", "monospace-font-name", "JetBrains Mono 11"),
+        read_gsetting("org.gnome.desktop.wm.preferences", "titlebar-font", "Inter Bold 11"),
+    )
 
 
 def list_theme_dirs(roots):
@@ -164,6 +437,7 @@ def detect_display():
 class MelesTweakWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        apply_dark_palette()
         self.setWindowTitle("Meles OS — İnce Ayar ve Özelleştirme Merkezi")
         self.setMinimumSize(760, 500)
         self.resize(960, 650)
@@ -197,7 +471,7 @@ class MelesTweakWindow(QMainWindow):
             logo_lbl.setPixmap(QPixmap(logo).scaled(38, 38, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         else:
             logo_lbl.setText("M")
-            logo_lbl.setStyleSheet("color: #38bdf8; font-size: 24px; font-weight: 900;")
+            logo_lbl.setStyleSheet("color: #ffffff; font-size: 24px; font-weight: 900;")
         hl.addWidget(logo_lbl)
 
         tc = QVBoxLayout()
@@ -209,6 +483,9 @@ class MelesTweakWindow(QMainWindow):
         tc.addWidget(t1)
         tc.addWidget(t2)
         hl.addLayout(tc, 1)
+        desktop_badge = QLabel(f"Masaüstü: {DESKTOP_LABEL}")
+        desktop_badge.setObjectName("desktopBadge")
+        hl.addWidget(desktop_badge, 0, Qt.AlignRight | Qt.AlignVCenter)
         outer.addWidget(header)
 
         # Orta Alan (Sol Liste + Sağ Sayfalar)
@@ -305,6 +582,9 @@ class MelesTweakWindow(QMainWindow):
 
     def _set_combo_value(self, cb: QComboBox, value: str):
         idx = cb.findText(value)
+        if idx < 0 and value:
+            cb.addItem(value)
+            idx = cb.findText(value)
         if idx >= 0:
             cb.setCurrentIndex(idx)
 
@@ -317,52 +597,61 @@ class MelesTweakWindow(QMainWindow):
         l.setContentsMargins(24, 20, 24, 20)
         l.setSpacing(14)
 
-        card, cl = self._make_card("Görev Çubuğu (Dash-to-Panel) ve Saat")
+        card, cl = self._make_card("Görev Çubuğu ve Saat")
         g = QGridLayout()
         g.setSpacing(10)
 
         self.p_pos = QComboBox()
         self.p_pos.addItems(["Alt (Horizontal)", "Üst (Horizontal)", "Sol (Vertical)", "Sağ (Vertical)"])
-        pos_map = {"TOP": "Üst (Horizontal)", "LEFT": "Sol (Vertical)", "RIGHT": "Sağ (Vertical)"}
-        self._set_combo_value(self.p_pos, pos_map.get(read_gsetting("org.gnome.shell.extensions.dash-to-panel", "panel-position", "BOTTOM"), "Alt (Horizontal)"))
+        self._set_combo_value(self.p_pos, read_panel_position())
 
         self.p_style = QComboBox()
         self.p_style.addItems(["Mevcut Stili Koru", "Standart Görev Listesi", "Modern Docklike İkon Modu", "Kompakt İş İstasyonu"])
 
         self.p_size = QSpinBox()
         self.p_size.setRange(22, 64)
-        try:
-            self.p_size.setValue(int(read_gsetting("org.gnome.shell.extensions.dash-to-panel", "panel-size", "30")))
-        except Exception:
-            self.p_size.setValue(30)
+        self.p_size.setValue(read_panel_size_int())
 
         self.p_opacity = QSpinBox()
         self.p_opacity.setRange(30, 100)
         self.p_opacity.setSuffix("%")
-        try:
-            op = float(read_gsetting("org.gnome.shell.extensions.dash-to-panel", "trans-panel-opacity", "1.0"))
-            self.p_opacity.setValue(max(30, min(100, int(op * 100))))
-        except Exception:
-            self.p_opacity.setValue(100)
+        self.p_opacity.setValue(read_panel_opacity())
 
         self.p_autohide = QCheckBox("Paneli akıllıca otomatik gizle (Intellihide)")
-        self.p_autohide.setChecked(read_bool("org.gnome.shell.extensions.dash-to-panel", "intellihide", False))
+        self.p_autohide.setChecked(read_panel_autohide())
 
         self.p_arcmenu = QComboBox()
         self.p_arcmenu.addItems(["Windows", "Whisker", "Eleven", "Runner", "Simple", "Modern", "Mevcut Düzeni Koru"])
-        self._set_combo_value(self.p_arcmenu, read_gsetting("org.gnome.shell.extensions.arcmenu", "menu-layout", "Windows"))
+        if DESKTOP == "gnome":
+            self._set_combo_value(self.p_arcmenu, read_gsetting("org.gnome.shell.extensions.arcmenu", "menu-layout", "Windows"))
+        else:
+            self.p_arcmenu.setEnabled(False)
 
+        self.p_labels = QComboBox()
+        self.p_labels.addItems(["Yalnızca İkonlar (Varsayılan)", "Etiketleri Göster"])
+        self._set_combo_value(self.p_labels, read_label_mode())
+
+        self.p_menu_pos = QComboBox()
+        self.p_menu_pos.addItems(["Ortada (Windows Tarzı)", "Solda"])
+        self._set_combo_value(self.p_menu_pos, read_menu_position())
+        if DESKTOP in ("xfce", "kde"):
+            self._set_combo_value(self.p_menu_pos, "Solda")
+            self.p_menu_pos.setEnabled(False)
+            self.p_menu_pos.setToolTip(
+                "XFCE ve KDE'de başlat menüsü solda, görev çubuğu simgeleri ortada sabittir."
+            )
+
+        clock_fmt, clock_sec, clock_date, clock_day = read_clock_values()
         self.p_clock = QComboBox()
         self.p_clock.addItems(["24 Saat", "12 Saat (AM/PM)"])
-        if read_gsetting("org.gnome.desktop.interface", "clock-format", "24h") == "12h":
-            self.p_clock.setCurrentIndex(1)
+        self._set_combo_value(self.p_clock, clock_fmt)
 
         self.p_sec = QCheckBox("Saatte saniyeyi göster")
-        self.p_sec.setChecked(read_bool("org.gnome.desktop.interface", "clock-show-seconds", True))
+        self.p_sec.setChecked(clock_sec)
         self.p_date = QCheckBox("Tarihi göster")
-        self.p_date.setChecked(read_bool("org.gnome.desktop.interface", "clock-show-date", True))
+        self.p_date.setChecked(clock_date)
         self.p_day = QCheckBox("Hafta gününü göster")
-        self.p_day.setChecked(read_bool("org.gnome.desktop.interface", "clock-show-weekday", True))
+        self.p_day.setChecked(clock_day)
 
         g.addWidget(QLabel("Panel Konumu:"), 0, 0)
         g.addWidget(self.p_pos, 0, 1)
@@ -374,8 +663,12 @@ class MelesTweakWindow(QMainWindow):
         g.addWidget(self.p_opacity, 3, 1)
         g.addWidget(QLabel("Başlat Menüsü (ArcMenu):"), 4, 0)
         g.addWidget(self.p_arcmenu, 4, 1)
-        g.addWidget(QLabel("Saat Biçimi:"), 5, 0)
-        g.addWidget(self.p_clock, 5, 1)
+        g.addWidget(QLabel("Görev Çubuğu Etiketleri:"), 5, 0)
+        g.addWidget(self.p_labels, 5, 1)
+        g.addWidget(QLabel("Başlat Menüsü Konumu:"), 6, 0)
+        g.addWidget(self.p_menu_pos, 6, 1)
+        g.addWidget(QLabel("Saat Biçimi:"), 7, 0)
+        g.addWidget(self.p_clock, 7, 1)
         cl.addLayout(g)
         cl.addWidget(self.p_autohide)
         cl.addWidget(self.p_sec)
@@ -410,15 +703,15 @@ class MelesTweakWindow(QMainWindow):
 
         self.t_gtk = QComboBox()
         self.t_gtk.addItems(list_theme_dirs(["/usr/share/themes", "~/.themes"]) or ["Adwaita-dark", "Adwaita"])
-        self._set_combo_value(self.t_gtk, read_gsetting("org.gnome.desktop.interface", "gtk-theme", "Adwaita-dark"))
+        self._set_combo_value(self.t_gtk, read_gtk_theme())
 
         self.t_icon = QComboBox()
         self.t_icon.addItems(list_theme_dirs(["/usr/share/icons", "~/.icons"]) or ["Papirus-Dark", "Adwaita"])
-        self._set_combo_value(self.t_icon, read_gsetting("org.gnome.desktop.interface", "icon-theme", "Papirus-Dark"))
+        self._set_combo_value(self.t_icon, read_icon_theme())
 
         self.t_cursor = QComboBox()
         self.t_cursor.addItems(list_cursor_themes())
-        self._set_combo_value(self.t_cursor, read_gsetting("org.gnome.desktop.interface", "cursor-theme", "Adwaita"))
+        self._set_combo_value(self.t_cursor, read_cursor_theme())
 
         self.t_preset = QComboBox()
         self.t_preset.addItems([
@@ -431,7 +724,7 @@ class MelesTweakWindow(QMainWindow):
         ])
 
         self.t_dark = QCheckBox("Karanlık Mod Tercihini Etkinleştir (prefer-dark)")
-        self.t_dark.setChecked(read_gsetting("org.gnome.desktop.interface", "color-scheme", "prefer-dark") == "prefer-dark")
+        self.t_dark.setChecked(read_dark_pref())
 
         self.t_wall = QComboBox()
         self.t_wall.addItems(list_wallpapers())
@@ -488,7 +781,7 @@ class MelesTweakWindow(QMainWindow):
         g = QGridLayout()
         g.setSpacing(10)
         self.c_btnlayout = QComboBox()
-        self.c_btnlayout.addItems(["Sağda (Windows Tarzı)", "Solda (macOS Tarzı)", "Yalnızca Kapat Düğmesi"])
+        self.c_btnlayout.addItems(["Sağda (Windows Tarzı)", "Solda (Meles Aqua Tarzı)", "Yalnızca Kapat Düğmesi"])
         cur_bl = read_gsetting("org.gnome.desktop.wm.preferences", "button-layout", "appmenu:minimize,maximize,close")
         if cur_bl.startswith("close"):
             self.c_btnlayout.setCurrentIndex(1)
@@ -581,25 +874,43 @@ class MelesTweakWindow(QMainWindow):
         l.setSpacing(14)
 
         card, cl = self._make_card("Masaüstü Simgeleri ve Dosya Yöneticisi")
+        home_v, trash_v, vol_v, net_v, hidden_v, size_v = True, True, False, False, False, "standard"
+        if DESKTOP == "xfce":
+            home_v = read_xfconf("xfdesktop", "/desktop-icons/file-icons/show-home", "true").lower() == "true"
+            trash_v = read_xfconf("xfdesktop", "/desktop-icons/file-icons/show-trash", "true").lower() == "true"
+            vol_v = read_xfconf("xfdesktop", "/desktop-icons/file-icons/show-removable", "false").lower() == "true"
+            net_v = read_xfconf("xfdesktop", "/desktop-icons/file-icons/show-network", "false").lower() == "true"
+            hidden_v = read_xfconf("thunar", "/misc-show-hidden", "false").lower() == "true"
+            sz = read_xfconf("xfdesktop", "/desktop-icons/icon-size", "48")
+            size_v = "small" if sz in ("32", "24") else ("large" if sz in ("64", "72") else "standard")
+        elif DESKTOP == "kde":
+            home_v, trash_v, vol_v, net_v = False, False, False, False
+            hidden_v = read_kde("dolphinrc", "General", "ShowHiddenFiles", "false").lower() == "true"
+        else:
+            home_v = read_bool("org.gnome.shell.extensions.ding", "show-home", True)
+            trash_v = read_bool("org.gnome.shell.extensions.ding", "show-trash", True)
+            vol_v = read_bool("org.gnome.shell.extensions.ding", "show-volumes", False)
+            net_v = read_bool("org.gnome.shell.extensions.ding", "show-network-volumes", False)
+            hidden_v = read_bool("org.gnome.nautilus.preferences", "show-hidden-files", False)
+            size_v = read_gsetting("org.gnome.shell.extensions.ding", "icon-size", "standard")
         self.m_home = QCheckBox("Masaüstünde Ev Klasörünü göster")
-        self.m_home.setChecked(read_bool("org.gnome.shell.extensions.ding", "show-home", True))
+        self.m_home.setChecked(home_v)
         self.m_trash = QCheckBox("Masaüstünde Çöp Kutusunu göster")
-        self.m_trash.setChecked(read_bool("org.gnome.shell.extensions.ding", "show-trash", True))
+        self.m_trash.setChecked(trash_v)
         self.m_vol = QCheckBox("Bağlı diskleri ve USB birimleri göster")
-        self.m_vol.setChecked(read_bool("org.gnome.shell.extensions.ding", "show-volumes", False))
+        self.m_vol.setChecked(vol_v)
         self.m_net = QCheckBox("Ağ paylaşımlarını göster")
-        self.m_net.setChecked(read_bool("org.gnome.shell.extensions.ding", "show-network-volumes", False))
+        self.m_net.setChecked(net_v)
         self.m_hidden = QCheckBox("Dosya yöneticisinde gizli dosyaları göster")
-        self.m_hidden.setChecked(read_bool("org.gnome.nautilus.preferences", "show-hidden-files", False))
+        self.m_hidden.setChecked(hidden_v)
 
         g = QGridLayout()
         g.setSpacing(10)
         self.m_size = QComboBox()
         self.m_size.addItems(["Küçük (Önerilen)", "Standart", "Büyük"])
-        sz = read_gsetting("org.gnome.shell.extensions.ding", "icon-size", "standard")
-        if sz == "small":
+        if size_v == "small":
             self.m_size.setCurrentIndex(0)
-        elif sz == "large":
+        elif size_v == "large":
             self.m_size.setCurrentIndex(2)
         else:
             self.m_size.setCurrentIndex(1)
@@ -607,7 +918,10 @@ class MelesTweakWindow(QMainWindow):
         self.m_corner = QComboBox()
         self.m_corner.addItems(["Sol Üst", "Sağ Üst", "Sol Alt", "Sağ Alt"])
         cm = {"top-right": "Sağ Üst", "bottom-left": "Sol Alt", "bottom-right": "Sağ Alt"}
-        self._set_combo_value(self.m_corner, cm.get(read_gsetting("org.gnome.shell.extensions.ding", "start-corner", "top-left"), "Sol Üst"))
+        if DESKTOP == "gnome":
+            self._set_combo_value(self.m_corner, cm.get(read_gsetting("org.gnome.shell.extensions.ding", "start-corner", "top-left"), "Sol Üst"))
+        else:
+            self._set_combo_value(self.m_corner, "Sol Üst")
 
         cl.addWidget(self.m_home)
         cl.addWidget(self.m_trash)
@@ -634,33 +948,42 @@ class MelesTweakWindow(QMainWindow):
         g = QGridLayout()
         g.setSpacing(10)
 
+        sys_f, doc_f, mono_f, title_f = read_fonts()
+
         self.f_sys = QComboBox()
         self.f_sys.setEditable(True)
         self.f_sys.addItems(["Inter 11", "Inter 10", "Inter 12", "Cantarell 11", "Noto Sans 11", "DejaVu Sans 10", "Ubuntu 11"])
-        self.f_sys.setCurrentText(read_gsetting("org.gnome.desktop.interface", "font-name", "Inter 11"))
+        self.f_sys.setCurrentText(sys_f)
 
         self.f_doc = QComboBox()
         self.f_doc.setEditable(True)
         self.f_doc.addItems(["Inter 11", "Cantarell 11", "Noto Serif 11", "DejaVu Sans 10"])
-        self.f_doc.setCurrentText(read_gsetting("org.gnome.desktop.interface", "document-font-name", "Inter 11"))
+        self.f_doc.setCurrentText(doc_f)
 
         self.f_mono = QComboBox()
         self.f_mono.setEditable(True)
         self.f_mono.addItems(["JetBrains Mono 11", "JetBrains Mono 10", "Fira Code 11", "DejaVu Sans Mono 10"])
-        self.f_mono.setCurrentText(read_gsetting("org.gnome.desktop.interface", "monospace-font-name", "JetBrains Mono 11"))
+        self.f_mono.setCurrentText(mono_f)
 
         self.f_title = QComboBox()
         self.f_title.setEditable(True)
         self.f_title.addItems(["Inter Bold 11", "Inter Bold 10", "Cantarell Bold 11", "DejaVu Sans Bold 10"])
-        self.f_title.setCurrentText(read_gsetting("org.gnome.desktop.wm.preferences", "titlebar-font", "Inter Bold 11"))
+        self.f_title.setCurrentText(title_f)
 
         self.f_aa = QComboBox()
         self.f_aa.addItems(["grayscale", "rgba", "none"])
-        self._set_combo_value(self.f_aa, read_gsetting("org.gnome.desktop.interface", "font-antialiasing", "grayscale"))
+        aa_v = read_gsetting("org.gnome.desktop.interface", "font-antialiasing", "grayscale")
+        if DESKTOP == "xfce":
+            aa_v = "none" if read_xfconf("xsettings", "/Xft/Antialias", "1") == "0" else ("rgba" if read_xfconf("xsettings", "/Xft/RGBA", "none") in ("rgb", "bgr", "vrgb", "vbgr") else "grayscale")
+        self._set_combo_value(self.f_aa, aa_v)
 
         self.f_hint = QComboBox()
         self.f_hint.addItems(["slight", "medium", "full", "none"])
-        self._set_combo_value(self.f_hint, read_gsetting("org.gnome.desktop.interface", "font-hinting", "slight"))
+        hint_v = read_gsetting("org.gnome.desktop.interface", "font-hinting", "slight")
+        if DESKTOP == "xfce":
+            hs = read_xfconf("xsettings", "/Xft/HintStyle", "hintslight")
+            hint_v = {"hintnone": "none", "hintmedium": "medium", "hintfull": "full"}.get(hs, "slight")
+        self._set_combo_value(self.f_hint, hint_v)
 
         g.addWidget(QLabel("Sistem Arayüz Yazı Tipi:"), 0, 0)
         g.addWidget(self.f_sys, 0, 1)
@@ -826,6 +1149,7 @@ class MelesTweakWindow(QMainWindow):
     # UYGULAMA MOTORU
     # --------------------------------------------------------------------------
     def _launch_detached(self, cmd):
+        cmd = resolve_command(cmd)
         if shutil.which(cmd[0]) or os.path.exists(cmd[0]):
             try:
                 subprocess.Popen(cmd, start_new_session=True)
@@ -851,6 +1175,8 @@ class MelesTweakWindow(QMainWindow):
                 self._b(self.p_sec.isChecked()),
                 self._b(self.p_date.isChecked()),
                 self._b(self.p_day.isChecked()),
+                self.p_labels.currentText(),
+                self.p_menu_pos.currentText(),
             ]
         if idx == 1:
             return [
@@ -941,7 +1267,7 @@ class MelesTweakWindow(QMainWindow):
         if batch:
             env["MELES_TWEAK_BATCH"] = "1"
         try:
-            r = subprocess.run(["bash", str(BACKEND_SH), *args], env=env, capture_output=True, text=True, timeout=15)
+            r = subprocess.run(resolve_command(["bash", str(BACKEND_SH), *args]), env=env, capture_output=True, text=True, timeout=15)
             return r.returncode == 0
         except Exception:
             return False
@@ -971,39 +1297,59 @@ class MelesTweakWindow(QMainWindow):
     def _apply_styles(self):
         self.setStyleSheet(
             """
-            QWidget#root { background-color: #090d14; color: #e2e8f0; font-family: 'Inter', 'Segoe UI', sans-serif; font-size: 13px; }
-            QFrame#headerBar { background-color: #0d131f; border-bottom: 1px solid #1e293b; }
-            QFrame#footerBar { background-color: #0d131f; border-top: 1px solid #1e293b; }
+            QWidget#root { background-color: #000000; color: #f5f5f5; font-family: 'Inter', 'Segoe UI', sans-serif; font-size: 13px; }
+            QFrame#headerBar { background-color: #050505; border-bottom: 1px solid #1f1f1f; }
+            QFrame#footerBar { background-color: #050505; border-top: 1px solid #1f1f1f; }
             QLabel#headerTitle { color: #ffffff; font-size: 15px; font-weight: 800; letter-spacing: 0.8px; }
-            QLabel#muted { color: #94a3b8; font-size: 12px; }
+            QLabel#desktopBadge {
+                background-color: #0a0a0a; color: #e5e5e5; border: 1px solid #333333;
+                border-radius: 7px; padding: 4px 10px; font-size: 11px; font-weight: 700;
+            }
+            QLabel#muted { color: #a3a3a3; font-size: 12px; }
             QListWidget#navList {
-                background-color: #0b101b; border: none; border-right: 1px solid #1e293b;
-                color: #94a3b8; font-size: 13px; font-weight: 600; padding: 10px 6px; outline: none;
+                background-color: #050505; border: none; border-right: 1px solid #1f1f1f;
+                color: #a3a3a3; font-size: 13px; font-weight: 600; padding: 10px 6px; outline: none;
             }
             QListWidget#navList::item { padding: 11px 10px; border-radius: 8px; margin: 2px 4px; }
-            QListWidget#navList::item:hover { background-color: #131c2e; color: #f8fafc; }
-            QListWidget#navList::item:selected { background-color: #132238; color: #ffffff; border-left: 3px solid #38bdf8; }
-            QFrame#card { background-color: #0f1522; border: 1px solid #1e293b; border-radius: 12px; }
-            QLabel#cardTitle { color: #38bdf8; font-size: 14px; font-weight: 700; }
+            QListWidget#navList::item:hover { background-color: #121212; color: #ffffff; }
+            QListWidget#navList::item:selected { background-color: #1a1a1a; color: #ffffff; border-left: 3px solid #f5f5f5; }
+            QFrame#card { background-color: #080808; border: 1px solid #222222; border-radius: 12px; }
+            QLabel#cardTitle { color: #ffffff; font-size: 14px; font-weight: 700; }
             QLineEdit, QComboBox, QSpinBox {
-                background-color: #131b29; border: 1px solid #2a374b; border-radius: 8px; padding: 7px 11px; color: #f8fafc;
+                background-color: #0f0f0f; border: 1px solid #2e2e2e; border-radius: 8px; padding: 7px 11px; color: #f5f5f5;
             }
-            QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid #38bdf8; }
-            QComboBox QAbstractItemView { background-color: #131b29; color: #f8fafc; selection-background-color: #38bdf8; selection-color: #06101c; }
-            QCheckBox { color: #cbd5e1; spacing: 8px; }
-            QCheckBox::indicator { width: 18px; height: 18px; border: 1px solid #475569; border-radius: 5px; background-color: #131b29; }
-            QCheckBox::indicator:checked { background-color: #38bdf8; border-color: #38bdf8; }
-            QPushButton#btnPrimary { background-color: #38bdf8; color: #06101c; border: none; border-radius: 9px; padding: 9px 18px; font-weight: 800; }
-            QPushButton#btnPrimary:hover { background-color: #7dd3fc; }
-            QPushButton#btnSecondary { background-color: #131b29; color: #cbd5e1; border: 1px solid #283548; border-radius: 9px; padding: 8px 15px; font-weight: 600; }
-            QPushButton#btnSecondary:hover { background-color: #1e293b; color: #ffffff; border-color: #38bdf8; }
-            QScrollArea { background-color: transparent; }
+            QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid #a3a3a3; }
+            QComboBox QAbstractItemView {
+                background-color: #0f0f0f; color: #f5f5f5; border: 1px solid #2e2e2e;
+                selection-background-color: #e5e5e5; selection-color: #000000;
+            }
+            QCheckBox { color: #d4d4d4; spacing: 8px; }
+            QCheckBox::indicator { width: 18px; height: 18px; border: 1px solid #4a4a4a; border-radius: 5px; background-color: #0f0f0f; }
+            QCheckBox::indicator:checked { background-color: #e5e5e5; border-color: #e5e5e5; }
+            QPushButton#btnPrimary { background-color: #f5f5f5; color: #000000; border: none; border-radius: 9px; padding: 9px 18px; font-weight: 800; }
+            QPushButton#btnPrimary:hover { background-color: #ffffff; }
+            QPushButton#btnSecondary { background-color: #0f0f0f; color: #d4d4d4; border: 1px solid #2e2e2e; border-radius: 9px; padding: 8px 15px; font-weight: 600; }
+            QPushButton#btnSecondary:hover { background-color: #1a1a1a; color: #ffffff; border-color: #a3a3a3; }
+            QPushButton:disabled { color: #555555; border-color: #1f1f1f; background-color: #080808; }
+            QScrollArea { background-color: #000000; border: none; }
+            QScrollArea > QWidget > QWidget { background-color: transparent; color: #f5f5f5; }
+            QLabel { color: #d4d4d4; background-color: transparent; }
+            QDialog, QMessageBox { background-color: #000000; color: #f5f5f5; }
+            QMessageBox QLabel { color: #f5f5f5; }
+            QToolTip { background-color: #0a0a0a; color: #f5f5f5; border: 1px solid #333333; }
+            QScrollBar:vertical { background: #050505; width: 12px; margin: 0; border: none; }
+            QScrollBar::handle:vertical { background: #3a3a3a; border-radius: 6px; min-height: 26px; }
+            QScrollBar::handle:vertical:hover { background: #5a5a5a; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+            QScrollBar:horizontal { background: #050505; height: 12px; margin: 0; border: none; }
+            QScrollBar::handle:horizontal { background: #3a3a3a; border-radius: 6px; min-width: 26px; }
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
             """
         )
 
-
 def main():
     app = QApplication(sys.argv)
+    apply_dark_palette(app)
     app.setApplicationName("Meles OS İnce Ayar")
     win = MelesTweakWindow()
     screen = app.primaryScreen()

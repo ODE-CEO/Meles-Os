@@ -7,7 +7,29 @@ set -o pipefail
 
 export LC_NUMERIC=C
 export GTK_THEME="${GTK_THEME:-Adwaita:dark}"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shc ile ELF'e derlenmiş betiklerde BASH_SOURCE güvenilir olmayabilir.
+_meles_bul_dizin() {
+    local hedef="$1" aday src="${BASH_SOURCE[0]:-}"
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        aday="$(cd "$(dirname "$src")" && pwd)"
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    fi
+    if [ -n "${0:-}" ] && [ -f "$0" ]; then
+        aday="$(cd "$(dirname "$0")" && pwd)"
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    fi
+    for aday in "/usr/local/share/meles_karsilama" "$HOME/.local/share/meles_karsilama"; do
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    done
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        (cd "$(dirname "$src")" && pwd)
+    elif [ -n "${0:-}" ] && [ -f "$0" ]; then
+        (cd "$(dirname "$0")" && pwd)
+    else
+        printf '%s\n' "/usr/local/share/meles_karsilama"
+    fi
+}
+SCRIPT_DIR="$(_meles_bul_dizin "meles_ince_ayar_ui.py")"
 BACKUP_DIR="$HOME/.config/meles_panel_backups"
 mkdir -p "$BACKUP_DIR"
 
@@ -76,22 +98,150 @@ ayar_sonuc() {
 }
 
 # ------------------------------------------------------------------------------
-# 1. GERÇEK SİSTEM AKSİYONLARI VE UYGULAYICILAR (CALLBACKS - GNOME UYUMLU)
+# 0b. MASAÜSTÜ TESPİTİ VE ÇOKLU MASAÜSTÜ YARDIMCILARI (GNOME / XFCE / KDE)
+# ------------------------------------------------------------------------------
+meles_masaustu_tespit() {
+    local xdg="${XDG_CURRENT_DESKTOP:-} ${DESKTOP_SESSION:-}"
+    case "$xdg" in
+        *KDE*|*Plasma*|*plasma*) echo kde; return ;;
+        *XFCE*|*xfce*) echo xfce; return ;;
+        *GNOME*|*gnome*|*ubuntu*|*Unity*) echo gnome; return ;;
+    esac
+    if [ -n "${KDE_FULL_SESSION:-}" ] || pgrep -x plasmashell >/dev/null 2>&1; then
+        echo kde; return
+    fi
+    if pgrep -x xfce4-session >/dev/null 2>&1 || pgrep -x xfce4-panel >/dev/null 2>&1; then
+        echo xfce; return
+    fi
+    echo gnome
+}
+[ -n "${MELES_AKTIF_MASAUSTU:-}" ] || MELES_AKTIF_MASAUSTU="$(meles_masaustu_tespit)"
+
+xfconf_set() {
+    local ch="$1" prop="$2" typ="$3" val="$4"
+    if command -v xfconf-query >/dev/null 2>&1; then
+        if xfconf-query -c "$ch" -p "$prop" -s "$val" >/dev/null 2>&1; then
+            return 0
+        fi
+        if xfconf-query -c "$ch" -p "$prop" -n -t "$typ" -s "$val" >/dev/null 2>&1; then
+            return 0
+        fi
+    fi
+    AYAR_HATALARI+=("xfconf-query $ch $prop")
+    return 1
+}
+
+xfconf_get() {
+    command xfconf-query -c "$1" -p "$2" 2>/dev/null | head -n 1
+}
+
+xfconf_set_rgba() {
+    local ch="$1" prop="$2" r="$3" g="$4" b="$5" a="$6"
+    if command -v xfconf-query >/dev/null 2>&1; then
+        if xfconf-query -c "$ch" -p "$prop" -t double -t double -t double -t double \
+            -s "$r" -s "$g" -s "$b" -s "$a" >/dev/null 2>&1; then
+            return 0
+        fi
+        if xfconf-query -c "$ch" -p "$prop" -n -t double -t double -t double -t double \
+            -s "$r" -s "$g" -s "$b" -s "$a" >/dev/null 2>&1; then
+            return 0
+        fi
+    fi
+    AYAR_HATALARI+=("xfconf-query $ch $prop")
+    return 1
+}
+
+kde_set() {
+    local file="$1" group="$2" key="$3" val="$4"
+    if command -v kwriteconfig5 >/dev/null 2>&1; then
+        kwriteconfig5 --file "$file" --group "$group" --key "$key" "$val" >/dev/null 2>&1 || AYAR_HATALARI+=("kwriteconfig5 $file $group $key")
+    elif command -v kwriteconfig6 >/dev/null 2>&1; then
+        kwriteconfig6 --file "$file" --group "$group" --key "$key" "$val" >/dev/null 2>&1 || AYAR_HATALARI+=("kwriteconfig6 $file $group $key")
+    else
+        AYAR_HATALARI+=("kwriteconfig bulunamadı")
+        return 1
+    fi
+}
+
+kde_set_sub() {
+    local file="$1" g1="$2" g2="$3" key="$4" val="$5"
+    if command -v kwriteconfig5 >/dev/null 2>&1; then
+        kwriteconfig5 --file "$file" --group "$g1" --group "$g2" --key "$key" "$val" >/dev/null 2>&1 || AYAR_HATALARI+=("kwriteconfig5 $file $g1/$g2 $key")
+    elif command -v kwriteconfig6 >/dev/null 2>&1; then
+        kwriteconfig6 --file "$file" --group "$g1" --group "$g2" --key "$key" "$val" >/dev/null 2>&1 || AYAR_HATALARI+=("kwriteconfig6 $file $g1/$g2 $key")
+    else
+        AYAR_HATALARI+=("kwriteconfig bulunamadı")
+        return 1
+    fi
+}
+
+bool_lc() {
+    [ "$1" = "TRUE" ] && printf 'true' || printf 'false'
+}
+
+kde_get() {
+    local file="$1" group="$2" key="$3" def="${4:-}"
+    if command -v kreadconfig5 >/dev/null 2>&1; then
+        kreadconfig5 --file "$file" --group "$group" --key "$key" --default "$def" 2>/dev/null
+    elif command -v kreadconfig6 >/dev/null 2>&1; then
+        kreadconfig6 --file "$file" --group "$group" --key "$key" --default "$def" 2>/dev/null
+    else
+        printf '%s' "$def"
+    fi
+}
+
+plasma_js() {
+    local js="$1"
+    if command -v qdbus >/dev/null 2>&1 && qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js" >/dev/null 2>&1; then
+        return 0
+    fi
+    if command -v qdbus-qt5 >/dev/null 2>&1 && qdbus-qt5 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js" >/dev/null 2>&1; then
+        return 0
+    fi
+    if command -v gdbus >/dev/null 2>&1 && gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript "$js" >/dev/null 2>&1; then
+        return 0
+    fi
+    AYAR_HATALARI+=("Plasma betiği uygulanamadı")
+    return 1
+}
+
+kwin_reconfigure() {
+    if command -v qdbus >/dev/null 2>&1; then
+        qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1 && return 0
+        qdbus org.kde.kwin /KWin reconfigure >/dev/null 2>&1 && return 0
+    fi
+    if command -v qdbus-qt5 >/dev/null 2>&1; then
+        qdbus-qt5 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 && return 0
+    fi
+    return 0
+}
+
+kde_font_spec() {
+    local input="$1" size family weight=50
+    size="${input##* }"
+    if [[ "$size" =~ ^[0-9]+$ ]]; then
+        family="${input% *}"
+    else
+        size=11
+        family="$input"
+    fi
+    case "$family" in
+        *" Bold") family="${family% Bold}"; weight=75 ;;
+    esac
+    printf '%s,%s,-1,5,%s,0,0,0,0,0' "$family" "$size" "$weight"
+}
+
+# ------------------------------------------------------------------------------
+# 1. GERÇEK SİSTEM AKSİYONLARI VE UYGULAYICILAR (CALLBACKS - ÇOKLU MASAÜSTÜ)
 # ------------------------------------------------------------------------------
 
 # --- SEKME 1: PANEL VE SAAT UYGULA ---
 if [ "$1" == "--apply-panel" ]; then
-    case "$2" in
-        "Alt (Horizontal)") KONUM="BOTTOM" ;;
-        "Üst (Horizontal)") KONUM="TOP" ;;
-        "Sol (Vertical)") KONUM="LEFT" ;;
-        "Sağ (Vertical)") KONUM="RIGHT" ;;
-        *) KONUM="" ;;
-    esac
-    if [ -z "$KONUM" ]; then
-        KONUM=$(command gsettings get org.gnome.shell.extensions.dash-to-panel panel-position 2>/dev/null | tr -d "'")
+    if [ "${MELES_MACOS_SESSION:-0}" = "1" ]; then
+        ayar_sonuc "Meles Aqua oturumunda üst menü çubuğu düzeni sabittir."
+        exit 0
     fi
-    [ -n "$KONUM" ] || KONUM="BOTTOM"
+    POS_LABEL="$2"
     STIL="$3"
     BOYUT="$4"
     OPAKLIK="$5"
@@ -101,7 +251,167 @@ if [ "$1" == "--apply-panel" ]; then
     SANIYE="$9"
     TARIH="${10}"
     HAFTAGUN="${11}"
+    ETIKET_MODU="${12:-}"
+    BASLAT_KONUM="${13:-}"
+    case "$POS_LABEL" in
+        "Üst (Horizontal)") KONUM="TOP" ;;
+        "Sol (Vertical)") KONUM="LEFT" ;;
+        "Sağ (Vertical)") KONUM="RIGHT" ;;
+        "Alt (Horizontal)"|"") KONUM="BOTTOM" ;;
+        *) KONUM="" ;;
+    esac
+    [ -n "$KONUM" ] || KONUM="BOTTOM"
+    WANT_LABELS=false
+    case "$ETIKET_MODU" in
+        *Etiket*|*etiket*) WANT_LABELS=true ;;
+    esac
+    case "$BASLAT_KONUM" in
+        "Ortada"*|*Ortada*) MENU_CENTER=true ;;
+        *) MENU_CENTER=false ;;
+    esac
 
+    if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        # Tek tam genişlikli panel: başlat menüsü solda, görev listesi iki
+        # şeffaf ayırıcı arasında ortada, sistem tepsisi ve saat sağda.
+        case "$KONUM" in
+            TOP)    XF_POS="p=11;x=0;y=0"; XF_MODE=0 ;;
+            LEFT)   XF_POS="p=5;x=0;y=0";  XF_MODE=1 ;;
+            RIGHT)  XF_POS="p=1;x=0;y=0";  XF_MODE=1 ;;
+            *)      XF_POS="p=12;x=0;y=0"; XF_MODE=0 ;;
+        esac
+        xfconf_set xfce4-panel /panels/panel-1/position string "$XF_POS"
+        xfconf_set xfce4-panel /panels/panel-1/mode uint "$XF_MODE"
+        xfconf_set xfce4-panel /panels/panel-1/length double 1
+        xfconf_set xfce4-panel /panels/panel-1/length-adjust bool false
+        xfconf_set xfce4-panel /panels/panel-1/position-locked bool true
+        if [[ "$BOYUT" =~ ^[0-9]+$ ]] && [ "$BOYUT" -ge 20 ] && [ "$BOYUT" -le 72 ]; then
+            xfconf_set xfce4-panel /panels/panel-1/size uint "$BOYUT"
+        fi
+        if [ "$OTO_GIZLE" = "TRUE" ]; then
+            xfconf_set xfce4-panel /panels/panel-1/autohide-behavior uint 1
+        else
+            xfconf_set xfce4-panel /panels/panel-1/autohide-behavior uint 0
+        fi
+        if [[ "$OPAKLIK" =~ ^[0-9]+$ ]]; then
+            XF_ALFA=$(awk "BEGIN {printf \"%.2f\", $OPAKLIK/100}")
+            xfconf_set_rgba xfce4-panel /panels/panel-1/background-rgba 0.043 0.063 0.106 "$XF_ALFA"
+        fi
+        case "$STIL" in
+            "Kompakt İş İstasyonu")
+                xfconf_set xfce4-panel /plugins/plugin-3/grouping uint 1
+                xfconf_set xfce4-panel /plugins/plugin-3/flat-buttons bool true
+                xfconf_set xfce4-panel /plugins/plugin-3/show-handle bool false
+                ;;
+            *)
+                xfconf_set xfce4-panel /plugins/plugin-3/grouping uint 1
+                xfconf_set xfce4-panel /plugins/plugin-3/flat-buttons bool true
+                ;;
+        esac
+        if [ "$WANT_LABELS" = "true" ]; then
+            xfconf_set xfce4-panel /plugins/plugin-3/show-labels bool true
+        else
+            xfconf_set xfce4-panel /plugins/plugin-3/show-labels bool false
+        fi
+        # Saat biçimi ve tarih (plugin-7 clock)
+        if [ "$SAAT_24" = "12 Saat (AM/PM)" ]; then
+            XF_TIME="%I:%M %p"
+        else
+            XF_TIME="%H:%M"
+        fi
+        [ "$SANIYE" = "TRUE" ] && XF_TIME="${XF_TIME}:%S"
+        XF_FMT="$XF_TIME"
+        [ "$TARIH" = "TRUE" ] && XF_FMT="$XF_FMT\n%d.%m.%Y"
+        [ "$HAFTAGUN" = "TRUE" ] && XF_FMT="$XF_FMT\n%A"
+        xfconf_set xfce4-panel /plugins/plugin-7/digital-format string "$XF_FMT"
+        xfconf_set xfce4-panel /plugins/plugin-7/mode uint 2
+        ayar_sonuc "XFCE panel ve saat ayarları uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    if [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        case "$KONUM" in
+            TOP) KDE_LOC="top" ;;
+            LEFT) KDE_LOC="left" ;;
+            RIGHT) KDE_LOC="right" ;;
+            *) KDE_LOC="bottom" ;;
+        esac
+        KDE_H=40
+        if [[ "$BOYUT" =~ ^[0-9]+$ ]] && [ "$BOYUT" -ge 20 ] && [ "$BOYUT" -le 72 ]; then
+            KDE_H="$BOYUT"
+        fi
+        if [ "$OTO_GIZLE" = "TRUE" ]; then KDE_HIDING="autohide"; else KDE_HIDING="none"; fi
+        KDE_JS=$(cat <<'KDEJS_EOF'
+(function(){
+  var p = panelById(panelIds[0]);
+  if (!p) { return; }
+  p.location = "__LOC__";
+  p.alignment = "center";
+  p.height = __HEIGHT__;
+  p.hiding = "__HIDING__";
+  var g = screenGeometry(p.screen);
+  var vertical = (p.location === "left" || p.location === "right");
+  var full = vertical ? g.height : g.width;
+  p.minimumLength = full;
+  p.maximumLength = full;
+  var wantLabels = __LABELS__;
+  var startIcon = "/usr/share/icons/meleslogo.svg";
+
+  function writeGeneral(w, key, val) { w.currentConfigGroup = ["General"]; w.writeConfig(key, val); }
+  function writeAppearance(w, key, val) { w.currentConfigGroup = ["Appearance"]; w.writeConfig(key, val); }
+
+  var w = p.widgets();
+  var hasSpacer = false, hasKickoff = false, hasTray = false, hasClock = false;
+  var kickoff = null, task = null, clock = null, taskType = "";
+  for (var i = 0; i < w.length; i++) {
+    var t = w[i].type;
+    if (t === "org.kde.plasma.panelspacer") { hasSpacer = true; }
+    else if (t === "org.kde.plasma.kickoff" || t === "org.kde.plasma.kicker" || t === "org.kde.plasma.kickerdash") { hasKickoff = true; kickoff = w[i]; }
+    else if (t === "org.kde.plasma.icontasks" || t === "org.kde.plasma.taskmanager") { task = w[i]; taskType = t; }
+    else if (t === "org.kde.plasma.systemtray") { hasTray = true; }
+    else if (t === "org.kde.plasma.digitalclock") { hasClock = true; clock = w[i]; }
+  }
+  var wantTaskType = wantLabels ? "org.kde.plasma.taskmanager" : "org.kde.plasma.icontasks";
+  var needRebuild = !hasSpacer || !hasKickoff || !task || !hasTray || !hasClock || taskType !== wantTaskType;
+  if (needRebuild) {
+    for (var j = w.length - 1; j >= 0; j--) { w[j].remove(); }
+    var k = p.addWidget("org.kde.plasma.kickoff");
+    writeGeneral(k, "icon", startIcon);
+    var sp1 = p.addWidget("org.kde.plasma.panelspacer");
+    writeGeneral(sp1, "expanding", true);
+    var tk = p.addWidget(wantTaskType);
+    writeGeneral(tk, "fill", "false");
+    var sp2 = p.addWidget("org.kde.plasma.panelspacer");
+    writeGeneral(sp2, "expanding", true);
+    p.addWidget("org.kde.plasma.systemtray");
+    var clk = p.addWidget("org.kde.plasma.digitalclock");
+    writeAppearance(clk, "use24hFormat", __H24__);
+    writeAppearance(clk, "showSeconds", __SEC__);
+    writeAppearance(clk, "showDate", __DATE__);
+  } else {
+    writeGeneral(kickoff, "icon", startIcon);
+    writeGeneral(task, "fill", "false");
+    writeAppearance(clock, "use24hFormat", __H24__);
+    writeAppearance(clock, "showSeconds", __SEC__);
+    writeAppearance(clock, "showDate", __DATE__);
+  }
+})()
+KDEJS_EOF
+)
+        KDE_JS="${KDE_JS/__LOC__/$KDE_LOC}"
+        KDE_JS="${KDE_JS/__HEIGHT__/$KDE_H}"
+        KDE_JS="${KDE_JS/__HIDING__/$KDE_HIDING}"
+        if [ "$WANT_LABELS" = "true" ]; then KDE_JS="${KDE_JS/__LABELS__/true}"; else KDE_JS="${KDE_JS/__LABELS__/false}"; fi
+        if [ "$SAAT_24" = "12 Saat (AM/PM)" ]; then KDE_JS="${KDE_JS/__H24__/1}"; else KDE_JS="${KDE_JS/__H24__/2}"; fi
+        if [ "$SANIYE" = "TRUE" ]; then KDE_JS="${KDE_JS/__SEC__/true}"; else KDE_JS="${KDE_JS/__SEC__/false}"; fi
+        if [ "$TARIH" = "TRUE" ]; then KDE_JS="${KDE_JS/__DATE__/true}"; else KDE_JS="${KDE_JS/__DATE__/false}"; fi
+        plasma_js "$KDE_JS"
+        ayar_sonuc "KDE Plasma panel ve saat ayarları uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    # --- GNOME (Dash-to-Panel + ArcMenu) ---
     gsettings set org.gnome.shell.extensions.dash-to-panel panel-position "$KONUM"
     if [ "$STIL" == "Modern Docklike İkon Modu" ]; then
         gsettings set org.gnome.shell.extensions.dash-to-panel appicon-margin 4
@@ -134,6 +444,21 @@ if [ "$1" == "--apply-panel" ]; then
         gsettings set org.gnome.shell.extensions.arcmenu menu-layout "$ARCMENU_STIL"
     fi
 
+    if [ "$WANT_LABELS" = "true" ]; then
+        gsettings set org.gnome.shell.extensions.dash-to-panel group-apps false
+    else
+        gsettings set org.gnome.shell.extensions.dash-to-panel group-apps true
+    fi
+    if [ "$MENU_CENTER" = "true" ]; then
+        gsettings set org.gnome.shell.extensions.arcmenu position-in-panel 'Center'
+        gsettings set org.gnome.shell.extensions.arcmenu force-menu-location 'BottomCentered'
+        gsettings set org.gnome.shell.extensions.arcmenu menu-position-alignment 50
+    else
+        gsettings set org.gnome.shell.extensions.arcmenu position-in-panel 'Left'
+        gsettings set org.gnome.shell.extensions.arcmenu force-menu-location 'Off'
+        gsettings set org.gnome.shell.extensions.arcmenu menu-position-alignment 0
+    fi
+
     if [ "$SAAT_24" == "12 Saat (AM/PM)" ]; then
         gsettings set org.gnome.desktop.interface clock-format '12h'
     elif [ "$SAAT_24" == "24 Saat" ]; then
@@ -151,27 +476,141 @@ if [ "$1" == "--apply-panel" ]; then
 
 # --- PANEL YEDEKLE / GERİ YÜKLE ---
 elif [ "$1" == "--backup-panel" ]; then
-    BACKUP_FILE="$BACKUP_DIR/dtp_backup_$(date +%d.%m.%Y_%H.%M.%S).dconf"
-    if ! dconf dump /org/gnome/shell/extensions/dash-to-panel/ > "$BACKUP_FILE"; then
-        AYAR_HATALARI+=("Panel ayarları yedeklenemedi")
-        rm -f "$BACKUP_FILE"
-        ayar_sonuc "Panel yedeği alınamadı."
-        exit 1
+    STAMP="$(date +%d.%m.%Y_%H.%M.%S)"
+    if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        BACKUP_FILE="$BACKUP_DIR/xfce_panel_${STAMP}.xml"
+        SRC="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+        if [ -f "$SRC" ]; then
+            cp "$SRC" "$BACKUP_FILE" || AYAR_HATALARI+=("XFCE panel dosyası kopyalanamadı")
+        elif command -v xfconf-query >/dev/null 2>&1; then
+            xfconf-query -c xfce4-panel -l -v > "$BACKUP_FILE" 2>/dev/null || AYAR_HATALARI+=("XFCE panel ayarları yedeklenemedi")
+        else
+            AYAR_HATALARI+=("XFCE panel ayarları bulunamadı")
+        fi
+    elif [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        BACKUP_FILE="$BACKUP_DIR/kde_plasma_panel_${STAMP}.conf"
+        SRC="$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
+        if [ -f "$SRC" ]; then
+            cp "$SRC" "$BACKUP_FILE" || AYAR_HATALARI+=("KDE panel yapılandırması kopyalanamadı")
+        else
+            AYAR_HATALARI+=("KDE panel yapılandırması bulunamadı")
+        fi
+    else
+        BACKUP_FILE="$BACKUP_DIR/dtp_backup_${STAMP}.dconf"
+        if ! dconf dump /org/gnome/shell/extensions/dash-to-panel/ > "$BACKUP_FILE"; then
+            AYAR_HATALARI+=("Panel ayarları yedeklenemedi")
+            rm -f "$BACKUP_FILE"
+        fi
     fi
-    yad --info --text="Panel yedeği alındı:\n$BACKUP_FILE" --center --timeout=3
-    exit 0
+    if [ "${#AYAR_HATALARI[@]}" -eq 0 ]; then
+        yad --info --text="Panel yedeği alındı:\n$BACKUP_FILE" --center --timeout=3
+        exit 0
+    fi
+    ayar_sonuc "Panel yedeği alınamadı."
+    exit 1
 
 elif [ "$1" == "--reset-panel" ]; then
-    dconf reset -f /org/gnome/shell/extensions/dash-to-panel/ ||
-        AYAR_HATALARI+=("Panel ayarları sıfırlanamadı")
-    gsettings set org.gnome.shell.extensions.dash-to-panel panel-position 'BOTTOM'
-    gsettings set org.gnome.shell.extensions.dash-to-panel panel-size 30
-    gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-bg true
-    gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#000000'
-    gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true
-    gsettings set org.gnome.shell.extensions.dash-to-panel trans-panel-opacity 1.0
-    gsettings set org.gnome.shell.extensions.dash-to-panel show-apps-icon-visible false
+    if [ "${MELES_MACOS_SESSION:-0}" = "1" ]; then
+        ayar_sonuc "Meles Aqua oturumunda üst menü çubuğu düzeni sabittir."
+        exit 0
+    elif [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        # Tek tam genişlikli alt panele sıfırla; eski üç panelli düzeni kaldır.
+        SKEL_PANEL="/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+        PANEL_XML="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+        if [ -f "$SKEL_PANEL" ]; then
+            mkdir -p "$(dirname "$PANEL_XML")"
+            pkill -x xfconfd 2>/dev/null || true
+            sleep 0.4
+            if ! cp -f "$SKEL_PANEL" "$PANEL_XML" 2>/dev/null; then
+                AYAR_HATALARI+=("XFCE panel dosyası sıfırlanamadı")
+            fi
+        else
+            xfconf_set xfce4-panel /panels/panel-1/position string "p=12;x=0;y=0"
+            xfconf_set xfce4-panel /panels/panel-1/mode uint 0
+            xfconf_set xfce4-panel /panels/panel-1/size uint 44
+            xfconf_set xfce4-panel /panels/panel-1/length double 1
+            xfconf_set xfce4-panel /panels/panel-1/length-adjust bool false
+            xfconf_set xfce4-panel /panels/panel-1/position-locked bool true
+            xfconf_set xfce4-panel /panels/panel-1/autohide-behavior uint 0
+            xfconf_set_rgba xfce4-panel /panels/panel-1/background-rgba 0.043 0.063 0.106 0.96
+            xfconf_set xfce4-panel /plugins/plugin-3/grouping uint 1
+            xfconf_set xfce4-panel /plugins/plugin-3/flat-buttons bool true
+            xfconf_set xfce4-panel /plugins/plugin-3/show-labels bool false
+            xfconf_set xfce4-panel /plugins/plugin-3/show-handle bool false
+            xfconf_set xfce4-panel /plugins/plugin-7/digital-format string "%H:%M\n%d.%m.%Y"
+            xfconf_set xfce4-panel /plugins/plugin-7/mode uint 2
+        fi
+        rm -f "$HOME/.cache/sessions/xfce4-panel-"* 2>/dev/null || true
+        if command -v xfce4-panel >/dev/null 2>&1; then
+            pkill -x xfce4-panel 2>/dev/null || true
+            (sleep 1; nohup xfce4-panel >/dev/null 2>&1 &) &
+        fi
+    elif [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        KDE_JS_RESET=$(cat <<'KDEJS_RESET_EOF'
+(function(){
+  var p = panelById(panelIds[0]);
+  if (!p) { return; }
+  p.location = "bottom";
+  p.alignment = "center";
+  p.height = 40;
+  p.hiding = "none";
+  var g = screenGeometry(p.screen);
+  p.minimumLength = g.width;
+  p.maximumLength = g.width;
+  var startIcon = "/usr/share/icons/meleslogo.svg";
+
+  function writeGeneral(w, key, val) { w.currentConfigGroup = ["General"]; w.writeConfig(key, val); }
+  function writeAppearance(w, key, val) { w.currentConfigGroup = ["Appearance"]; w.writeConfig(key, val); }
+
+  var w = p.widgets();
+  var hasSpacer = false, hasKickoff = false, kickoff = null, task = null, hasTray = false, hasClock = false;
+  for (var i = 0; i < w.length; i++) {
+    var t = w[i].type;
+    if (t === "org.kde.plasma.panelspacer") { hasSpacer = true; }
+    else if (t === "org.kde.plasma.kickoff" || t === "org.kde.plasma.kicker" || t === "org.kde.plasma.kickerdash") { hasKickoff = true; kickoff = w[i]; }
+    else if (t === "org.kde.plasma.icontasks") { task = w[i]; }
+    else if (t === "org.kde.plasma.systemtray") { hasTray = true; }
+    else if (t === "org.kde.plasma.digitalclock") { hasClock = true; }
+  }
+  if (!hasSpacer || !hasKickoff || !task || !hasTray || !hasClock) {
+    for (var j = w.length - 1; j >= 0; j--) { w[j].remove(); }
+    var k = p.addWidget("org.kde.plasma.kickoff");
+    writeGeneral(k, "icon", startIcon);
+    var sp1 = p.addWidget("org.kde.plasma.panelspacer");
+    writeGeneral(sp1, "expanding", true);
+    var it = p.addWidget("org.kde.plasma.icontasks");
+    writeGeneral(it, "fill", "false");
+    var sp2 = p.addWidget("org.kde.plasma.panelspacer");
+    writeGeneral(sp2, "expanding", true);
+    p.addWidget("org.kde.plasma.systemtray");
+    var clk = p.addWidget("org.kde.plasma.digitalclock");
+    writeAppearance(clk, "use24hFormat", 2);
+    writeAppearance(clk, "showSeconds", true);
+    writeAppearance(clk, "showDate", true);
+  } else {
+    writeGeneral(kickoff, "icon", startIcon);
+    writeGeneral(task, "fill", "false");
+  }
+})()
+KDEJS_RESET_EOF
+)
+        plasma_js "$KDE_JS_RESET"
+    else
+        dconf reset -f /org/gnome/shell/extensions/dash-to-panel/ ||
+            AYAR_HATALARI+=("Panel ayarları sıfırlanamadı")
+        gsettings set org.gnome.shell.extensions.dash-to-panel panel-position 'BOTTOM'
+        gsettings set org.gnome.shell.extensions.dash-to-panel panel-size 32
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-bg true
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#000000'
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true
+        gsettings set org.gnome.shell.extensions.dash-to-panel trans-panel-opacity 0.96
+        gsettings set org.gnome.shell.extensions.dash-to-panel group-apps true
+        gsettings set org.gnome.shell.extensions.arcmenu position-in-panel 'Center'
+        gsettings set org.gnome.shell.extensions.arcmenu force-menu-location 'BottomCentered'
+        gsettings set org.gnome.shell.extensions.arcmenu menu-position-alignment 50
+    fi
     ayar_sonuc "Varsayılan Meles Titanium paneline dönüldü."
+    [ "${#AYAR_HATALARI[@]}" -eq 0 ]
     exit $?
 
 # --- TEMA ÖNİZLEME (GÖRSEL) ---
@@ -236,6 +675,102 @@ elif [ "$1" == "--apply-theme" ]; then
         "Clean Light (Açık, Beyaz)") PRESET="Clean Light" ;;
     esac
 
+    HAS_WALLPAPER=false
+    if [ -n "$WALLPAPER_SEC" ] && [ "$WALLPAPER_SEC" != "Mevcut Duvar Kağıdını Koru" ] && [ -f "$WALLPAPER_SEC" ]; then
+        HAS_WALLPAPER=true
+    fi
+
+    if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        XF_GTK="${GTK_SEC:-Arc-Dark}"
+        XF_ICON="${ICON_SEC:-Papirus-Dark}"
+        XF_CURSOR="${CURSOR_SEC:-Adwaita}"
+        XF_WM_THEME="Arc-Dark"
+        case "$PRESET" in
+            "Titanium Dark (Varsayılan)")
+                XF_GTK="Arc-Dark"; XF_ICON="Papirus-Dark"; XF_WM_THEME="Arc-Dark" ;;
+            "Obsidian Pure Black")
+                XF_GTK="Adwaita-dark"; XF_ICON="Papirus-Dark"; XF_WM_THEME="Arc-Dark" ;;
+            "Midnight Blue"|"Nord Slate")
+                XF_GTK="Adwaita-dark"; XF_ICON="Papirus-Dark"; XF_WM_THEME="Arc-Dark" ;;
+            "Clean Light")
+                XF_GTK="Adwaita"; XF_ICON="Papirus-Dark"; XF_WM_THEME="Default" ;;
+        esac
+        xfconf_set xsettings /Net/ThemeName string "$XF_GTK"
+        xfconf_set xsettings /Net/IconThemeName string "$XF_ICON"
+        xfconf_set xsettings /Net/CursorThemeName string "$XF_CURSOR"
+        xfconf_set xfwm4 /general/theme string "$XF_WM_THEME"
+        if [ "$HAS_WALLPAPER" = "true" ]; then
+            XF_WP_SET=0
+            while IFS= read -r prop; do
+                [ -n "$prop" ] || continue
+                if xfconf-query -c xfce4-desktop -p "$prop" -s "$WALLPAPER_SEC" >/dev/null 2>&1; then
+                    XF_WP_SET=1
+                fi
+            done < <(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$' || true)
+            if [ "$XF_WP_SET" -eq 0 ]; then
+                xfconf_set xfce4-desktop /backdrop/screen0/monitor0/workspace0/last-image string "$WALLPAPER_SEC"
+                xfconf_set xfce4-desktop /backdrop/screen0/monitor0/workspace0/image-style int 5
+            fi
+        fi
+        ayar_sonuc "XFCE görünüm teması ve duvar kağıdı uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    if [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        KDE_COLOR=""
+        KDE_DESKTOP_THEME=""
+        KDE_GTK="${GTK_SEC:-Adwaita-dark}"
+        KDE_ICON="${ICON_SEC:-Papirus-Dark}"
+        KDE_CURSOR="${CURSOR_SEC:-Adwaita}"
+        case "$PRESET" in
+            "Titanium Dark (Varsayılan)")
+                KDE_COLOR="MelesDark"; KDE_DESKTOP_THEME="breeze-dark"; KDE_GTK="Adwaita-dark"; KDE_ICON="Papirus-Dark" ;;
+            "Obsidian Pure Black")
+                KDE_COLOR="MelesDark"; KDE_DESKTOP_THEME="breeze-dark"; KDE_GTK="Adwaita-dark"; KDE_ICON="Papirus-Dark" ;;
+            "Midnight Blue"|"Nord Slate")
+                KDE_COLOR="MelesDark"; KDE_DESKTOP_THEME="breeze-dark"; KDE_GTK="Adwaita-dark"; KDE_ICON="Papirus-Dark" ;;
+            "Clean Light")
+                KDE_COLOR="BreezeLight"; KDE_DESKTOP_THEME="breeze"; KDE_GTK="Adwaita"; KDE_ICON="Papirus" ;;
+        esac
+        # Meles Aqua ikon paketi GNOME ile aynı kalır: Papirus-Dark.
+        if [ "${MELES_MACOS_SESSION:-0}" = "1" ]; then
+            KDE_ICON="Papirus-Dark"
+        fi
+        if [ -n "$KDE_COLOR" ] && command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+            plasma-apply-colorscheme "$KDE_COLOR" >/dev/null 2>&1 || plasma-apply-colorscheme BreezeDark >/dev/null 2>&1 || true
+            kde_set kdeglobals General ColorScheme "$KDE_COLOR"
+        fi
+        if [ -n "$KDE_DESKTOP_THEME" ] && command -v plasma-apply-desktoptheme >/dev/null 2>&1; then
+            plasma-apply-desktoptheme "$KDE_DESKTOP_THEME" >/dev/null 2>&1 || true
+            kde_set plasmarc Theme name "$KDE_DESKTOP_THEME"
+        fi
+        kde_set kdeglobals Icons Theme "$KDE_ICON"
+        kde_set kcminputrc Mouse cursorTheme "$KDE_CURSOR"
+        mkdir -p "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"
+        if [ "$DARK_CHK" = "FALSE" ] || [ "$PRESET" = "Clean Light" ]; then
+            GTK_DARK_VAL=0
+        else
+            GTK_DARK_VAL=1
+        fi
+        cat > "$HOME/.config/gtk-3.0/settings.ini" << GTKINI_EOF
+[Settings]
+gtk-theme-name=$KDE_GTK
+gtk-application-prefer-dark-theme=$GTK_DARK_VAL
+gtk-icon-theme-name=$KDE_ICON
+gtk-cursor-theme-name=$KDE_CURSOR
+gtk-font-name=Inter 10
+GTKINI_EOF
+        cp "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini" 2>/dev/null || true
+        if [ "$HAS_WALLPAPER" = "true" ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+            plasma-apply-wallpaperimage "$WALLPAPER_SEC" >/dev/null 2>&1 || true
+        fi
+        ayar_sonuc "KDE Plasma görünüm teması ve duvar kağıdı uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    # --- GNOME ---
     if [ "$PRESET" == "Ayarlarımı Koru" ]; then
         [ -z "$GTK_SEC" ] || gsettings set org.gnome.desktop.interface gtk-theme "$GTK_SEC"
         [ -z "$ICON_SEC" ] || gsettings set org.gnome.desktop.interface icon-theme "$ICON_SEC"
@@ -250,7 +785,6 @@ elif [ "$1" == "--apply-theme" ]; then
         gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
         gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark'
         gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#11151b'
-        gsettings set org.gnome.shell.extensions.arcmenu menu-theme 'Dark'
     elif [ "$PRESET" == "Obsidian Pure Black" ]; then
         gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'
         gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
@@ -259,7 +793,6 @@ elif [ "$1" == "--apply-theme" ]; then
         gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#000000'
         gsettings set org.gnome.shell.extensions.dash-to-panel trans-use-custom-opacity true
         gsettings set org.gnome.shell.extensions.dash-to-panel trans-panel-opacity 1.0
-        gsettings set org.gnome.shell.extensions.arcmenu menu-theme 'Dark'
     elif [ "$PRESET" == "Midnight Blue" ]; then
         gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'
         gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
@@ -281,10 +814,9 @@ elif [ "$1" == "--apply-theme" ]; then
         gsettings set org.gnome.desktop.interface color-scheme 'prefer-light'
         gsettings set org.gnome.desktop.interface icon-theme 'Papirus'
         gsettings set org.gnome.shell.extensions.dash-to-panel trans-bg-color '#e2e8f0'
-        gsettings set org.gnome.shell.extensions.arcmenu menu-theme 'Light'
     fi
 
-    if [ -n "$WALLPAPER_SEC" ] && [ "$WALLPAPER_SEC" != "Mevcut Duvar Kağıdını Koru" ] && [ -f "$WALLPAPER_SEC" ]; then
+    if [ "$HAS_WALLPAPER" = "true" ]; then
         gsettings set org.gnome.desktop.background picture-uri "file://$WALLPAPER_SEC"
         gsettings set org.gnome.desktop.background picture-uri-dark "file://$WALLPAPER_SEC"
     fi
@@ -303,6 +835,79 @@ elif [ "$1" == "--apply-compositor" ]; then
     FOCUS_MODE="$7"
     AUTO_RAISE="$8"
 
+    if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        if [ "$ANIM" = "TRUE" ]; then
+            xfconf_set xfwm4 /general/use_compositing bool true
+        else
+            xfconf_set xfwm4 /general/use_compositing bool false
+        fi
+        XF_TILE=$(bool_lc "$TILING")
+        xfconf_set xfwm4 /general/tile_on_move bool "$XF_TILE"
+        xfconf_set xfwm4 /general/snap_to_border bool "$XF_TILE"
+        xfconf_set xfwm4 /general/snap_to_windows bool "$XF_TILE"
+        if [ "$CENTER" = "TRUE" ]; then XF_PLACE="center"; else XF_PLACE="cursor"; fi
+        xfconf_set xfwm4 /general/placement_mode string "$XF_PLACE"
+        case "$BTN_LAYOUT" in
+            "Solda (Meles Aqua Tarzı)") XF_BTN="CHM|O" ;;
+            "Yalnızca Kapat Düğmesi") XF_BTN="O|C" ;;
+            *) XF_BTN="O|HMC" ;;
+        esac
+        xfconf_set xfwm4 /general/button_layout string "$XF_BTN"
+        case "$FOCUS_MODE" in
+            "Tıklama ile Odakla (Varsayılan)") xfconf_set xfwm4 /general/click_to_focus bool true ;;
+            *) xfconf_set xfwm4 /general/click_to_focus bool false ;;
+        esac
+        XF_RAISE=$(bool_lc "$AUTO_RAISE")
+        xfconf_set xfwm4 /general/auto_raise bool "$XF_RAISE"
+        if [ "$AUTO_RAISE" = "TRUE" ]; then
+            xfconf_set xfwm4 /general/auto_raise_delay uint 300
+        fi
+        ayar_sonuc "XFCE pencere davranışı ayarlandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    if [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        if [ "$ANIM" = "TRUE" ]; then
+            kde_set kwinrc KDE AnimationDurationFactor 1
+        else
+            kde_set kwinrc KDE AnimationDurationFactor 0
+        fi
+        if [ "$TILING" = "TRUE" ]; then
+            kde_set kwinrc Windows ElectricBorderTiling true
+            kde_set kwinrc Windows ElectricBorderMaximize true
+        else
+            kde_set kwinrc Windows ElectricBorderTiling false
+            kde_set kwinrc Windows ElectricBorderMaximize false
+        fi
+        if [ "$CENTER" = "TRUE" ]; then KDE_PLACE="Centered"; else KDE_PLACE="Smart"; fi
+        kde_set kwinrc Windows Placement "$KDE_PLACE"
+        case "$BTN_LAYOUT" in
+            "Solda (Meles Aqua Tarzı)") KDE_BTN_L="XIA"; KDE_BTN_R="" ;;
+            "Yalnızca Kapat Düğmesi") KDE_BTN_L=""; KDE_BTN_R="X" ;;
+            *) KDE_BTN_L=""; KDE_BTN_R="IAX" ;;
+        esac
+        kde_set kwinrc org.kde.kdecoration2 ButtonsOnLeft "$KDE_BTN_L"
+        kde_set kwinrc org.kde.kdecoration2 ButtonsOnRight "$KDE_BTN_R"
+        kde_set kwinrc Windows DynamicWorkspaces "$(bool_lc "$DYN_WS")"
+        case "$FOCUS_MODE" in
+            "Tıklama ile Odakla (Varsayılan)") KDE_FOCUS="ClickToFocus" ;;
+            *) KDE_FOCUS="FocusFollowsMouse" ;;
+        esac
+        kde_set kwinrc Windows FocusPolicy "$KDE_FOCUS"
+        if [ "$AUTO_RAISE" = "TRUE" ]; then
+            kde_set kwinrc Windows AutoRaise true
+            kde_set kwinrc Windows AutoRaiseInterval 300
+        else
+            kde_set kwinrc Windows AutoRaise false
+        fi
+        kwin_reconfigure
+        ayar_sonuc "KDE pencere davranışı ayarlandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    # --- GNOME ---
     [ "$ANIM" == "TRUE" ] && gsettings set org.gnome.desktop.interface enable-animations true || gsettings set org.gnome.desktop.interface enable-animations false
     [ "$TILING" == "TRUE" ] && gsettings set org.gnome.mutter edge-tiling true || gsettings set org.gnome.mutter edge-tiling false
     [ "$CENTER" == "TRUE" ] && gsettings set org.gnome.mutter center-new-windows true || gsettings set org.gnome.mutter center-new-windows false
@@ -311,7 +916,7 @@ elif [ "$1" == "--apply-compositor" ]; then
 
     case "$BTN_LAYOUT" in
         "Sağda (Windows Tarzı)") gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close' ;;
-        "Solda (macOS Tarzı)") gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:appmenu' ;;
+        "Solda (Meles Aqua Tarzı)") gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:appmenu' ;;
         "Yalnızca Kapat Düğmesi") gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:close' ;;
     esac
 
@@ -341,6 +946,61 @@ elif [ "$1" == "--apply-display" ]; then
         VAL=$(awk "BEGIN {print $PARLAKLIK/100}")
         xrandr --output "$EKRAN" --brightness "$VAL" 2>/dev/null || AYAR_HATALARI+=("$EKRAN ekran parlaklığı ayarlanamadı")
     fi
+
+    if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        if [ -n "$SCALE_TXT" ]; then
+            XF_DPI=$(awk -v s="$SCALE_TXT" 'BEGIN { printf "%d", 96*s }')
+            XF_WIN_SCALE=$(awk -v s="$SCALE_TXT" 'BEGIN { if (s >= 1.5) print 2; else print 1 }')
+            xfconf_set xsettings /Xft/DPI int "$XF_DPI"
+            xfconf_set xsettings /Gdk/WindowScalingFactor int "$XF_WIN_SCALE"
+        fi
+        if command -v redshift >/dev/null 2>&1; then
+            if [ "$NL_ON" = "TRUE" ]; then
+                mkdir -p "$HOME/.config"
+                cat > "$HOME/.config/redshift.conf" << RS_EOF
+[redshift]
+temp-day=${NL_TEMP:-4000}
+temp-night=${NL_TEMP:-4000}
+location-provider=manual
+
+[manual]
+lat=41.0
+lon=29.0
+RS_EOF
+                pkill -x redshift >/dev/null 2>&1 || true
+                redshift -x >/dev/null 2>&1 || true
+            else
+                pkill -x redshift >/dev/null 2>&1 || true
+                redshift -x >/dev/null 2>&1 || true
+            fi
+        fi
+        ayar_sonuc "Görüntü ve gece ışığı ayarları uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    if [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        if [ -n "$SCALE_TXT" ]; then
+            if command -v kscreen-doctor >/dev/null 2>&1 && [ -n "$EKRAN" ]; then
+                kscreen-doctor "output.$EKRAN.scale.$SCALE_TXT" >/dev/null 2>&1 || kde_set kdeglobals KScreen ScaleFactor "$SCALE_TXT"
+            else
+                kde_set kdeglobals KScreen ScaleFactor "$SCALE_TXT"
+            fi
+        fi
+        if [ "$NL_ON" = "TRUE" ]; then
+            kde_set kwinrc NightColor Active true
+            kde_set kwinrc NightColor Mode Automatic
+            kde_set kwinrc NightColor NightTemperature "${NL_TEMP:-4000}"
+        else
+            kde_set kwinrc NightColor Active false
+        fi
+        kwin_reconfigure
+        ayar_sonuc "Görüntü ve gece ışığı ayarları uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    # --- GNOME ---
     if [ -n "$SCALE_TXT" ]; then
         gsettings set org.gnome.desktop.interface text-scaling-factor "$SCALE_TXT"
     fi
@@ -363,6 +1023,33 @@ elif [ "$1" == "--apply-desktop" ]; then
     CORNER="$7"
     SHOW_HIDDEN="$8"
 
+    if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        xfconf_set xfdesktop /desktop-icons/style uint 2
+        xfconf_set xfdesktop /desktop-icons/file-icons/show-home bool "$(bool_lc "$HOME_ICON")"
+        xfconf_set xfdesktop /desktop-icons/file-icons/show-trash bool "$(bool_lc "$TRASH_ICON")"
+        xfconf_set xfdesktop /desktop-icons/file-icons/show-removable bool "$(bool_lc "$VOL_ICON")"
+        xfconf_set xfdesktop /desktop-icons/file-icons/show-filesystem bool "$(bool_lc "$VOL_ICON")"
+        xfconf_set xfdesktop /desktop-icons/file-icons/show-network bool "$(bool_lc "$NET_ICON")"
+        case "$ICON_BOYUT" in
+            "Küçük (Önerilen)") XF_ISIZE=32 ;;
+            "Büyük") XF_ISIZE=64 ;;
+            *) XF_ISIZE=48 ;;
+        esac
+        xfconf_set xfdesktop /desktop-icons/icon-size uint "$XF_ISIZE"
+        xfconf_set thunar /misc-show-hidden bool "$(bool_lc "$SHOW_HIDDEN")"
+        ayar_sonuc "Masaüstü ve dosya yöneticisi tercihleri güncellendi."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    if [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        kde_set dolphinrc General ShowHiddenFiles "$(bool_lc "$SHOW_HIDDEN")"
+        ayar_sonuc "Masaüstü ve dosya yöneticisi tercihleri güncellendi."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    # --- GNOME ---
     gnome-extensions enable ding@rastersoft.com 2>/dev/null || true
     [ "$HOME_ICON" == "TRUE" ] && gsettings set org.gnome.shell.extensions.ding show-home true || gsettings set org.gnome.shell.extensions.ding show-home false
     [ "$TRASH_ICON" == "TRUE" ] && gsettings set org.gnome.shell.extensions.ding show-trash true || gsettings set org.gnome.shell.extensions.ding show-trash false
@@ -403,6 +1090,86 @@ elif [ "$1" == "--apply-fonts" ]; then
     ANTIALIAS="$6"
     HINTING="$7"
 
+    if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        [ -n "$SYS_FONT" ] && xfconf_set xsettings /Gtk/FontName string "$SYS_FONT"
+        [ -n "$MONO_FONT" ] && xfconf_set xsettings /Gtk/MonospaceFontName string "$MONO_FONT"
+        [ -n "$TITLE_FONT" ] && xfconf_set xfwm4 /general/title_font string "$TITLE_FONT"
+        case "$ANTIALIAS" in
+            none)
+                xfconf_set xsettings /Xft/Antialias int 0
+                xfconf_set xsettings /Xft/RGBA string none
+                ;;
+            rgba)
+                xfconf_set xsettings /Xft/Antialias int 1
+                xfconf_set xsettings /Xft/RGBA string rgb
+                ;;
+            *)
+                xfconf_set xsettings /Xft/Antialias int 1
+                xfconf_set xsettings /Xft/RGBA string none
+                ;;
+        esac
+        case "$HINTING" in
+            none)
+                xfconf_set xsettings /Xft/Hinting int 0
+                xfconf_set xsettings /Xft/HintStyle string hintnone
+                ;;
+            medium)
+                xfconf_set xsettings /Xft/Hinting int 1
+                xfconf_set xsettings /Xft/HintStyle string hintmedium
+                ;;
+            full)
+                xfconf_set xsettings /Xft/Hinting int 1
+                xfconf_set xsettings /Xft/HintStyle string hintfull
+                ;;
+            *)
+                xfconf_set xsettings /Xft/Hinting int 1
+                xfconf_set xsettings /Xft/HintStyle string hintslight
+                ;;
+        esac
+        ayar_sonuc "Yazı tipi ayarları uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    if [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        if [ -n "$SYS_FONT" ]; then
+            KDE_SYS_SPEC=$(kde_font_spec "$SYS_FONT")
+            kde_set kdeglobals General font "$KDE_SYS_SPEC"
+            kde_set kdeglobals General menuFont "$KDE_SYS_SPEC"
+            kde_set kdeglobals General toolBarFont "$KDE_SYS_SPEC"
+            kde_set kdeglobals General smallestReadableFont "$KDE_SYS_SPEC"
+        fi
+        if [ -n "$MONO_FONT" ]; then
+            kde_set kdeglobals General fixed "$(kde_font_spec "$MONO_FONT")"
+        fi
+        if [ -n "$TITLE_FONT" ]; then
+            KDE_TITLE_SPEC=$(kde_font_spec "$TITLE_FONT")
+            kde_set kdeglobals WM activeFont "$KDE_TITLE_SPEC"
+            kde_set kdeglobals WM inactiveFont "$KDE_TITLE_SPEC"
+        fi
+        case "$ANTIALIAS" in
+            none) KDE_AA=false ;;
+            *) KDE_AA=true ;;
+        esac
+        kde_set kcmfonts General antiAliasing "$KDE_AA"
+        case "$HINTING" in
+            none) KDE_HINT="hintnone" ;;
+            medium) KDE_HINT="hintmedium" ;;
+            full) KDE_HINT="hintfull" ;;
+            *) KDE_HINT="hintslight" ;;
+        esac
+        kde_set kcmfonts General hintingStyle "$KDE_HINT"
+        if [ "$ANTIALIAS" = "rgba" ]; then
+            kde_set kcmfonts General subPixelRender rgb
+        else
+            kde_set kcmfonts General subPixelRender grayscale
+        fi
+        ayar_sonuc "Yazı tipi ayarları uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    # --- GNOME ---
     [ -n "$SYS_FONT" ] && gsettings set org.gnome.desktop.interface font-name "$SYS_FONT"
     [ -n "$DOC_FONT" ] && gsettings set org.gnome.desktop.interface document-font-name "$DOC_FONT"
     [ -n "$MONO_FONT" ] && gsettings set org.gnome.desktop.interface monospace-font-name "$MONO_FONT"
@@ -417,14 +1184,42 @@ elif [ "$1" == "--apply-fonts" ]; then
 # --- SEKME 7: SÜPER TUŞU & FARE / TOUCHPAD ---
 elif [ "$1" == "--apply-superkey" ]; then
     HEDEF="$2"
+    if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        if [ "$HEDEF" = "gnome" ]; then
+            XF_SC="xfce4-popup-applicationsmenu"
+        else
+            XF_SC="xfce4-popup-whiskermenu"
+        fi
+        xfconf_set xfce4-keyboard-shortcuts /commands/custom/Super_L string "$XF_SC"
+        ayar_sonuc "Süper (Win) tuşu XFCE başlat menüsüne bağlandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+    if [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        if [ "$HEDEF" = "gnome" ]; then
+            KDE_SC="Alt+F1, Alt+F1, Activate Application Launcher"
+        else
+            KDE_SC="Meta, Meta, Activate Application Launcher"
+        fi
+        kde_set kglobalshortcutsrc plasmashell "activate application launcher" "$KDE_SC"
+        if command -v qdbus >/dev/null 2>&1; then
+            qdbus org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel.reloadConfig >/dev/null 2>&1 || true
+        elif command -v qdbus-qt5 >/dev/null 2>&1; then
+            qdbus-qt5 org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel.reloadConfig >/dev/null 2>&1 || true
+        fi
+        ayar_sonuc "Süper (Win) tuşu KDE başlat menüsüne bağlandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    # --- GNOME ---
     if [ "$HEDEF" == "arcmenu" ]; then
         gsettings set org.gnome.mutter overlay-key ''
-        gsettings set org.gnome.shell.extensions.arcmenu hotkey-open-menu true
         gsettings set org.gnome.shell.extensions.arcmenu menu-hotkey 'Super_L'
         ayar_sonuc "Süper (Win) tuşu ArcMenu'ye bağlandı."
     elif [ "$HEDEF" == "gnome" ]; then
         gsettings set org.gnome.mutter overlay-key 'Super_L'
-        gsettings set org.gnome.shell.extensions.arcmenu hotkey-open-menu false
+        gsettings set org.gnome.shell.extensions.arcmenu menu-hotkey 'Undefined'
         ayar_sonuc "Süper (Win) tuşu GNOME Genel Bakış'a döndürüldü."
     fi
     [ "${#AYAR_HATALARI[@]}" -eq 0 ]
@@ -437,15 +1232,57 @@ elif [ "$1" == "--apply-input" ]; then
     TP_NAT="$5"
     MOUSE_SPD="$6"
 
+    if [ "$MELES_AKTIF_MASAUSTU" != "gnome" ]; then
+        case "$M_SUPER" in
+            "ArcMenu (Meles)"|*Meles*) TARGET_SUPER="menu" ;;
+            "GNOME Genel Bakış") TARGET_SUPER="overview" ;;
+            *) TARGET_SUPER="" ;;
+        esac
+        if [ -n "$TARGET_SUPER" ]; then
+            if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+                if [ "$TARGET_SUPER" = "menu" ]; then XFSC="xfce4-popup-whiskermenu"; else XFSC="xfce4-popup-applicationsmenu"; fi
+                xfconf_set xfce4-keyboard-shortcuts /commands/custom/Super_L string "$XFSC"
+            else
+                if [ "$TARGET_SUPER" = "menu" ]; then KSC="Meta, Meta, Activate Application Launcher"; else KSC="Alt+F1, Alt+F1, Activate Application Launcher"; fi
+                kde_set kglobalshortcutsrc plasmashell "activate application launcher" "$KSC"
+            fi
+        fi
+        if [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+            kde_set kcminputrc Mouse XLbInptNaturalScroll "$(bool_lc "$MOUSE_NAT")"
+            kde_set kcminputrc Touchpad XLbInptNaturalScroll "$(bool_lc "$TP_NAT")"
+            kde_set kcminputrc Touchpad NaturalScroll "$(bool_lc "$TP_NAT")"
+            kde_set kcminputrc Touchpad TapToClick "$(bool_lc "$TP_TAP")"
+            [ -n "$MOUSE_SPD" ] && kde_set kcminputrc Mouse XLbInptPointerAcceleration "$MOUSE_SPD"
+            if command -v qdbus >/dev/null 2>&1; then
+                qdbus org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel.reloadConfig >/dev/null 2>&1 || true
+            elif command -v qdbus-qt5 >/dev/null 2>&1; then
+                qdbus-qt5 org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel.reloadConfig >/dev/null 2>&1 || true
+            fi
+        fi
+        if command -v xinput >/dev/null 2>&1; then
+            XF_TAP_VAL=0; [ "$TP_TAP" = "TRUE" ] && XF_TAP_VAL=1
+            XF_NAT_VAL=0; [ "$TP_NAT" = "TRUE" ] && XF_NAT_VAL=1
+            while IFS= read -r dev; do
+                [ -n "$dev" ] || continue
+                xinput set-prop "$dev" "libinput Tapping Enabled" "$XF_TAP_VAL" >/dev/null 2>&1 || true
+                xinput set-prop "$dev" "libinput Natural Scrolling Enabled" "$XF_NAT_VAL" >/dev/null 2>&1 || true
+                [ -n "$MOUSE_SPD" ] && xinput set-prop "$dev" "libinput Accel Speed" "$MOUSE_SPD" >/dev/null 2>&1 || true
+            done < <(xinput list --name-only 2>/dev/null || true)
+        fi
+        ayar_sonuc "Süper tuşu ve giriş aygıtı ayarları uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    # --- GNOME ---
     case "$M_SUPER" in
         "ArcMenu (Meles)")
             gsettings set org.gnome.mutter overlay-key ''
-            gsettings set org.gnome.shell.extensions.arcmenu hotkey-open-menu true
             gsettings set org.gnome.shell.extensions.arcmenu menu-hotkey 'Super_L'
             ;;
         "GNOME Genel Bakış")
             gsettings set org.gnome.mutter overlay-key 'Super_L'
-            gsettings set org.gnome.shell.extensions.arcmenu hotkey-open-menu false
+            gsettings set org.gnome.shell.extensions.arcmenu menu-hotkey 'Undefined'
             ;;
     esac
 
@@ -477,6 +1314,61 @@ elif [ "$1" == "--apply-power" ]; then
         esac
     fi
 
+    XF_IDLE_MIN=0
+    case "$IDLE_SEC" in
+        "Hiçbir Zaman") XF_IDLE_MIN=0 ;;
+        "5 Dakika") XF_IDLE_MIN=5 ;;
+        "10 Dakika") XF_IDLE_MIN=10 ;;
+        "15 Dakika") XF_IDLE_MIN=15 ;;
+        "30 Dakika") XF_IDLE_MIN=30 ;;
+    esac
+
+    if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-on-ac uint "$XF_IDLE_MIN"
+        xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-on-battery uint "$XF_IDLE_MIN"
+        if [ "$AC_SLEEP" = "TRUE" ] && [ "$XF_IDLE_MIN" -gt 0 ]; then XF_ACS=1; else XF_ACS=0; fi
+        if [ "$BAT_SLEEP" = "TRUE" ] && [ "$XF_IDLE_MIN" -gt 0 ]; then XF_BATS=1; else XF_BATS=0; fi
+        xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-sleep-mode-on-ac uint "$XF_ACS"
+        xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-sleep-mode-on-battery uint "$XF_BATS"
+        if [ "$BAT_PCT" = "TRUE" ]; then XF_PCT=1; else XF_PCT=0; fi
+        xfconf_set xfce4-power-manager /xfce4-power-manager/show-panel-label uint "$XF_PCT"
+        ayar_sonuc "Güç ve performans ayarları uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    if [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        IDLE_MS=$((XF_IDLE_MIN * 60000))
+        kde_set_sub powerdevilrc AC DimDisplay idleTimeout "$IDLE_MS"
+        kde_set_sub powerdevilrc AC SuspendSession idleTimeout "$IDLE_MS"
+        if [ "$AC_SLEEP" = "TRUE" ] && [ "$XF_IDLE_MIN" -gt 0 ]; then KDE_ACS=1; else KDE_ACS=0; fi
+        kde_set_sub powerdevilrc AC SuspendSession suspendType "$KDE_ACS"
+        kde_set_sub powerdevilrc Battery DimDisplay idleTimeout "$IDLE_MS"
+        kde_set_sub powerdevilrc Battery SuspendSession idleTimeout "$IDLE_MS"
+        if [ "$BAT_SLEEP" = "TRUE" ] && [ "$XF_IDLE_MIN" -gt 0 ]; then KDE_BATS=1; else KDE_BATS=0; fi
+        kde_set_sub powerdevilrc Battery SuspendSession suspendType "$KDE_BATS"
+        KDE_PCT=$(bool_lc "$BAT_PCT")
+        KDE_PW_JS=$(cat <<PWJS_EOF
+(function(){
+  var p = panelById(panelIds[0]);
+  if (!p) { return; }
+  var ws = p.widgets();
+  for (var i = 0; i < ws.length; i++) {
+    if (ws[i].type === "org.kde.plasma.battery") {
+      ws[i].currentConfigGroup = ["General"];
+      ws[i].writeConfig("showPercentage", ${KDE_PCT});
+    }
+  }
+})()
+PWJS_EOF
+)
+        plasma_js "$KDE_PW_JS"
+        ayar_sonuc "Güç ve performans ayarları uygulandı."
+        [ "${#AYAR_HATALARI[@]}" -eq 0 ]
+        exit $?
+    fi
+
+    # --- GNOME ---
     case "$IDLE_SEC" in
         "Hiçbir Zaman") gsettings set org.gnome.desktop.session idle-delay 0 ;;
         "5 Dakika") gsettings set org.gnome.desktop.session idle-delay 300 ;;
@@ -519,8 +1411,15 @@ elif [ "$1" == "--apply-misc" ]; then
         fi
     fi
 
-    [ "$OVERAMP" == "TRUE" ] && gsettings_quiet set org.gnome.desktop.sound allow-volume-above-100-percent true || gsettings_quiet set org.gnome.desktop.sound allow-volume-above-100-percent false
-    [ "$EVENT_SND" == "TRUE" ] && gsettings_quiet set org.gnome.desktop.sound event-sounds true || gsettings_quiet set org.gnome.desktop.sound event-sounds false
+    if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+        xfconf_set xsettings /Net/EnableEventSounds bool "$(bool_lc "$EVENT_SND")"
+        xfconf_set xsettings /Net/EnableInputFeedbackSounds bool "$(bool_lc "$EVENT_SND")"
+    elif [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+        kde_set kdeglobals General "EventSounds" "$(bool_lc "$EVENT_SND")"
+    else
+        [ "$OVERAMP" == "TRUE" ] && gsettings_quiet set org.gnome.desktop.sound allow-volume-above-100-percent true || gsettings_quiet set org.gnome.desktop.sound allow-volume-above-100-percent false
+        [ "$EVENT_SND" == "TRUE" ] && gsettings_quiet set org.gnome.desktop.sound event-sounds true || gsettings_quiet set org.gnome.desktop.sound event-sounds false
+    fi
 
     ayar_sonuc "Sistem ince ayarları uygulandı."
     [ "${#AYAR_HATALARI[@]}" -eq 0 ]
@@ -625,12 +1524,12 @@ AUTO_RAISE_CHECK=$(checkbox_value "$(read_setting org.gnome.desktop.wm.preferenc
 
 CUR_BTN_LAYOUT=$(read_setting org.gnome.desktop.wm.preferences button-layout)
 case "$CUR_BTN_LAYOUT" in
-    close*) BTN_LAYOUT_LBL="Solda (macOS Tarzı)" ;;
+    close*) BTN_LAYOUT_LBL="Solda (Meles Aqua Tarzı)" ;;
     *minimize*) BTN_LAYOUT_LBL="Sağda (Windows Tarzı)" ;;
     *close) BTN_LAYOUT_LBL="Yalnızca Kapat Düğmesi" ;;
     *) BTN_LAYOUT_LBL="Sağda (Windows Tarzı)" ;;
 esac
-BTN_LAYOUT_OPTIONS=$(first_option "$BTN_LAYOUT_LBL" "Sağda (Windows Tarzı)" "Solda (macOS Tarzı)" "Yalnızca Kapat Düğmesi")
+BTN_LAYOUT_OPTIONS=$(first_option "$BTN_LAYOUT_LBL" "Sağda (Windows Tarzı)" "Solda (Meles Aqua Tarzı)" "Yalnızca Kapat Düğmesi")
 
 CUR_FOCUS=$(read_setting org.gnome.desktop.wm.preferences focus-mode)
 case "$CUR_FOCUS" in
@@ -746,13 +1645,36 @@ if gnome-extensions list --enabled 2>/dev/null | grep -q 'caffeine@patapon.info'
     CAFFEINE_CHK=TRUE
 fi
 
+# --- Panel etiket modu ve başlat menüsü konumu (çoklu masaüstü) ---
+ETIKET_MODU_CUR="Yalnızca İkonlar (Varsayılan)"
+BASLAT_KONUM_CUR="Ortada (Windows Tarzı)"
+if [ "$MELES_AKTIF_MASAUSTU" = "xfce" ]; then
+    case "$(xfconf_get xfce4-panel /plugins/plugin-3/show-labels)" in true|TRUE) ETIKET_MODU_CUR="Etiketleri Göster" ;; esac
+    BASLAT_KONUM_CUR="Solda"
+elif [ "$MELES_AKTIF_MASAUSTU" = "kde" ]; then
+    if grep -q 'plugin=org.kde.plasma.taskmanager' "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc" 2>/dev/null; then
+        ETIKET_MODU_CUR="Etiketleri Göster"
+    fi
+    if grep -Eq '^alignment=(left|1|2)$' "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc" 2>/dev/null; then
+        BASLAT_KONUM_CUR="Solda"
+    fi
+else
+    case "$(read_setting org.gnome.shell.extensions.dash-to-panel group-apps)" in false) ETIKET_MODU_CUR="Etiketleri Göster" ;; esac
+    case "$(read_setting org.gnome.shell.extensions.arcmenu position-in-panel)" in Left) BASLAT_KONUM_CUR="Solda" ;; esac
+fi
+ETIKET_OPTIONS=$(first_option "$ETIKET_MODU_CUR" "Yalnızca İkonlar (Varsayılan)" "Etiketleri Göster")
+BASLAT_OPTIONS=$(first_option "$BASLAT_KONUM_CUR" "Ortada (Windows Tarzı)" "Solda")
+
 # --- Sekme 9 Değerleri ---
 BLUETOOTH_CHECK=FALSE
 systemctl is-enabled --quiet bluetooth 2>/dev/null && BLUETOOTH_CHECK=TRUE
 OVERAMP_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.sound allow-volume-above-100-percent)")
 EVENT_SND_CHK=$(checkbox_value "$(read_setting org.gnome.desktop.sound event-sounds)")
 
-HEADER_TEXT="<span font='15' weight='bold' color='#38bdf8'><b>MELES İNCE AYAR VE ÖZELLEŞTİRME</b></span>\n<span font='9' color='#94a3b8'>Sistem, panel, tema, yazı tipi, güç ve masaüstü yapılandırması</span>\n"
+MASAUSTU_ADI="GNOME"
+[ "$MELES_AKTIF_MASAUSTU" = "xfce" ] && MASAUSTU_ADI="XFCE"
+[ "$MELES_AKTIF_MASAUSTU" = "kde" ] && MASAUSTU_ADI="KDE Plasma"
+HEADER_TEXT="<span font='15' weight='bold' color='#ffffff'><b>MELES İNCE AYAR VE ÖZELLEŞTİRME</b></span>\n<span font='9' color='#a3a3a3'>Masaüstü: $MASAUSTU_ADI • Panel, tema, duvar kağıdı, yazı tipi, ekran, giriş ve güç yönetimi</span>\n"
 ICON_ARG=()
 [ -f "$LOGO_FILE" ] && ICON_ARG=(--window-icon="$LOGO_FILE")
 
@@ -769,6 +1691,8 @@ yad --plug=$KEY --tabnum=1 --form \
     --field="Saatte Saniyeyi Göster:CHK" "$CLOCK_SEC_CHK" \
     --field="Saatte Tarihi Göster:CHK" "$CLOCK_DATE_CHK" \
     --field="Saatte Hafta Gününü Göster:CHK" "$CLOCK_DAY_CHK" \
+    --field="Görev Çubuğu Etiketleri:CB" "$ETIKET_OPTIONS" \
+    --field="Başlat Menüsü Konumu:CB" "$BASLAT_OPTIONS" \
     --field="Panel Yapılandırmasını Yedekle:FBTN" "bash \"$0\" --backup-panel" \
     --field="Varsayılan Panele Geri Dön:FBTN" "bash \"$0\" --reset-panel" \
     &> /tmp/meles_tweak_tab1.tmp &
@@ -868,7 +1792,7 @@ yad --plug=$KEY --tabnum=9 --form \
     --field="Sistem Olay Seslerini Etkinleştir:CHK" "$EVENT_SND_CHK" \
     --field="GNOME Uzantı Yöneticisini Aç:FBTN" "gnome-extensions-app 2>/dev/null || yad --info --text='gnome-extensions-app kurulu değil.' --center &" \
     --field="Sistem Ayarlarını Aç (Control Center):FBTN" "gnome-control-center 2>/dev/null &" \
-    --field="Meles Sistem Turunu Başlat:FBTN" "bash \"$SCRIPT_DIR/meles_tur.sh\" &" \
+    --field="Meles Sistem Turunu Başlat:FBTN" "\"$SCRIPT_DIR/meles_tur.sh\" &" \
     &> /tmp/meles_tweak_tab9.tmp &
 
 # ------------------------------------------------------------------------------
@@ -897,8 +1821,8 @@ if [ $RET_CODE -eq 2 ]; then
     APPLY_FAILURE=0
 
     if [ -f /tmp/meles_tweak_tab1.tmp ]; then
-        IFS='|' read -r P_POS P_DOCK P_SIZE P_OP P_HIDE P_ARC P_CLK P_SEC P_DATE P_DAY _ _ < /tmp/meles_tweak_tab1.tmp
-        MELES_TWEAK_BATCH=1 bash "$0" --apply-panel "$P_POS" "$P_DOCK" "$P_SIZE" "$P_OP" "$P_HIDE" "$P_ARC" "$P_CLK" "$P_SEC" "$P_DATE" "$P_DAY" || APPLY_FAILURE=1
+        IFS='|' read -r P_POS P_DOCK P_SIZE P_OP P_HIDE P_ARC P_CLK P_SEC P_DATE P_DAY P_ETIKET P_MENU _ _ < /tmp/meles_tweak_tab1.tmp
+        MELES_TWEAK_BATCH=1 bash "$0" --apply-panel "$P_POS" "$P_DOCK" "$P_SIZE" "$P_OP" "$P_HIDE" "$P_ARC" "$P_CLK" "$P_SEC" "$P_DATE" "$P_DAY" "$P_ETIKET" "$P_MENU" || APPLY_FAILURE=1
     fi
 
     if [ -f /tmp/meles_tweak_tab2.tmp ]; then

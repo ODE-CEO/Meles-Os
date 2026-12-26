@@ -5,7 +5,29 @@
 # ==============================================================================
 
 export GTK_THEME="Adwaita:dark"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shc ile ELF'e derlenmiş betiklerde BASH_SOURCE güvenilir olmayabilir.
+_meles_bul_dizin() {
+    local hedef="$1" aday src="${BASH_SOURCE[0]:-}"
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        aday="$(cd "$(dirname "$src")" && pwd)"
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    fi
+    if [ -n "${0:-}" ] && [ -f "$0" ]; then
+        aday="$(cd "$(dirname "$0")" && pwd)"
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    fi
+    for aday in "/usr/local/share/meles_karsilama" "$HOME/.local/share/meles_karsilama"; do
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    done
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        (cd "$(dirname "$src")" && pwd)
+    elif [ -n "${0:-}" ] && [ -f "$0" ]; then
+        (cd "$(dirname "$0")" && pwd)
+    else
+        printf '%s\n' "/usr/local/share/meles_karsilama"
+    fi
+}
+SCRIPT_DIR="$(_meles_bul_dizin "meles_araclar.sh")"
 
 # ------------------------------------------------------------------------------
 # 1. CANLI SİSTEM UYGULAMA MOTORU (DİNAMİK .DESKTOP AYIKLAYICI)
@@ -136,7 +158,11 @@ elif [ "$1" == "--act-cizelge" ]; then
     gnome-schedule 2>/dev/null || (gnome-terminal -- bash -c "crontab -e") &
     exit 0
 elif [ "$1" == "--act-taskman" ]; then
-    xfce4-taskmanager 2>/dev/null || gnome-system-monitor 2>/dev/null || htop &
+    if [ -x /usr/local/bin/meles-tasking ]; then
+        /usr/local/bin/meles-tasking &
+    else
+        xfce4-taskmanager 2>/dev/null || gnome-system-monitor 2>/dev/null || htop &
+    fi
     exit 0
 elif [ "$1" == "--act-driver" ]; then
     if [ -x /usr/local/bin/meles_surucu_merkezi.py ]; then

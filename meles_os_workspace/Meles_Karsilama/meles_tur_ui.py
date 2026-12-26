@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from PyQt5.QtCore import Qt, QSize
-from PyQt5.QtGui import QIcon, QPixmap
+from PyQt5.QtGui import QColor, QIcon, QPalette, QPixmap
 from PyQt5.QtWidgets import (
     QApplication,
     QFrame,
@@ -21,14 +21,41 @@ from PyQt5.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 
+SCRIPT_DIR = Path(globals().get("__file__", sys.argv[0] if sys.argv else "/usr/local/share/meles_karsilama/meles_tur_ui.py")).resolve().parent
+
+
+def apply_dark_palette(app=None):
+    app = app or QApplication.instance()
+    if app is None:
+        return
+    pal = QPalette()
+    pal.setColor(QPalette.Window, QColor("#000000"))
+    pal.setColor(QPalette.WindowText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Base, QColor("#0a0a0a"))
+    pal.setColor(QPalette.AlternateBase, QColor("#141414"))
+    pal.setColor(QPalette.ToolTipBase, QColor("#0a0a0a"))
+    pal.setColor(QPalette.ToolTipText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Text, QColor("#f5f5f5"))
+    pal.setColor(QPalette.Button, QColor("#0f0f0f"))
+    pal.setColor(QPalette.ButtonText, QColor("#f5f5f5"))
+    pal.setColor(QPalette.BrightText, QColor("#ffffff"))
+    pal.setColor(QPalette.Highlight, QColor("#e5e5e5"))
+    pal.setColor(QPalette.HighlightedText, QColor("#000000"))
+    pal.setColor(QPalette.Disabled, QPalette.WindowText, QColor("#666666"))
+    pal.setColor(QPalette.Disabled, QPalette.Text, QColor("#666666"))
+    pal.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#666666"))
+    app.setPalette(pal)
+
+
 def find_logo() -> str:
-    here = Path(__file__).resolve().parent
+    here = SCRIPT_DIR
     for candidate in (
         Path("/usr/share/icons/meleslogo.png"),
         here.parent / "meleslogo.png",
@@ -41,7 +68,7 @@ def find_logo() -> str:
 
 
 def find_asset(rel: str) -> str:
-    here = Path(__file__).resolve().parent
+    here = SCRIPT_DIR
     for base in (here, Path("/usr/local/share/meles_karsilama"), Path("/usr/local/bin")):
         target = base / rel
         if target.exists():
@@ -52,6 +79,13 @@ def find_asset(rel: str) -> str:
 def launch_command(cmds):
     """Try candidate command lists in order and detach."""
     for cmd in cmds:
+        if len(cmd) >= 2 and cmd[0] in ("bash", "python3") and os.path.exists(cmd[1]):
+            try:
+                with open(cmd[1], "rb") as f:
+                    if f.read(4) == b"\x7fELF" and os.access(cmd[1], os.X_OK):
+                        cmd = [cmd[1], *cmd[2:]]
+            except OSError:
+                pass
         exe = cmd[0]
         if os.path.isabs(exe):
             if not os.path.exists(exe):
@@ -68,7 +102,7 @@ def launch_command(cmds):
 
 TOUR_SLIDES = [
     {
-        "badge": "ADIM 1 / 6  •  MASAÜSTÜ",
+        "badge": "ADIM 1 / 7  •  MASAÜSTÜ",
         "title": "Modern Masaüstü ve Görev Çubuğu",
         "subtitle": "Sade, hızlı ve alıştığınız düzene uyumlu Titanium arayüz",
         "accent": "#38bdf8",
@@ -91,7 +125,7 @@ TOUR_SLIDES = [
         ],
     },
     {
-        "badge": "ADIM 2 / 6  •  UYGULAMALAR",
+        "badge": "ADIM 2 / 7  •  UYGULAMALAR",
         "title": "Meles Merkez ve Paket Ekosistemi",
         "subtitle": "İhtiyacınız olan tüm uygulamalara tek noktadan ulaşın",
         "accent": "#22c55e",
@@ -115,7 +149,52 @@ TOUR_SLIDES = [
         ],
     },
     {
-        "badge": "ADIM 3 / 6  •  ÖZELLEŞTİRME",
+        "badge": "ADIM 3 / 7  •  TÜM MELES UYGULAMALARI",
+        "title": "Meles Uygulama Ekosistemi",
+        "subtitle": "Meles Merkez'den başlayarak tüm Meles uygulamaları tek bakışta",
+        "accent": "#14b8a6",
+        "columns": 2,
+        "cards": [
+            (
+                "Meles Merkez & Kişisel Klasör",
+                "Tüm Meles ve kurulu uygulamaları görsel ikonlarla, Türkçe aramayla tek ekranda toplayan başlatıcı; Kişisel Klasör kullanıcı dosyalarına hızlı erişim sağlar.",
+            ),
+            (
+                "Meles Karşılama & Sistem Turu",
+                "İlk açılış merkezidir; bu etkileşimli PyQt5 sistem turunu, kullanım kılavuzunu, Meles OS Nedir belgesini, topluluk bağlantılarını ve Meles Araçlar'ı başlatır.",
+            ),
+            (
+                "Meles İnce Ayar",
+                "Panel, tema, duvar kağıdı, yazı tipi, HiDPI ölçekleme, gece ışığı, güç profili ve giriş ayarlarını GNOME, XFCE, KDE ve Meles Aqua için yönetir.",
+            ),
+            (
+                "Paket Merkezi & Güncelleme Merkezi",
+                "Meles Paket Merkezi, Meles Paket Kurma ve Güncelleme Merkezi, Uygulama Mağazası, Meles Hızlı Yükleyici ve Meles App; APT ve Flathub paketlerini arar, kurar, kaldırır ve günceller.",
+            ),
+            (
+                "Meles Kontrol Merkezi & Sürücü Kurma Merkezi",
+                "Cam görünümlü Kontrol Merkezi donanımı, sıcaklığı ve CPU/RAM/disk kullanımını izler; Sürücü Kurma Merkezi ekran kartı, Wi-Fi/ağ, ses ve sistem sürücülerini algılayıp kurar.",
+            ),
+            (
+                "Sistem Onarımı, Yedekleme & Görev Yöneticisi",
+                "Meles Sistem Onarımı paketleri, GRUB önyükleyiciyi ve sürücüleri tanılayıp onarır; Meles Yedekleme Timeshift/Déjà Dup ile sistem yedeği alır; Meles Görev Yöneticisi kaynakları izler.",
+            ),
+            (
+                "Windows Köprüsü, Başlangıç Yardımcısı & Araçlar",
+                "Meles Windows Köprüsü desteklenen .exe/.msi dosyalarını çalıştırır; Meles Başlangıç Yardımcısı oyun, ofis ve geliştirici uygulamalarını keşfettirir; Meles Araçlar, Meles Suite ve Meles OS Kurulum sistem araçlarını toplar.",
+            ),
+            (
+                "Ekran Alıntısı, Bağlantı, Turbo & Gelişmiş Ayarlar",
+                "Hızlı Ekran Alıntısı ekran görüntüsü alır; Telefon Bağlantısı ve Cihaz Bağlantı Merkezi KDE Connect/GSConnect, Wi-Fi ve Bluetooth aygıtlarını yönetir; Meles Turbo performans profilini açar; Gelişmiş Ayarlar görünüm ve sistem seçeneklerini sunar.",
+            ),
+        ],
+        "actions": [
+            ("Meles Merkez'i Aç", "merkez"),
+            ("Meles İnce Ayar'ı Aç", "ince_ayar"),
+        ],
+    },
+    {
+        "badge": "ADIM 4 / 7  •  ÖZELLEŞTİRME",
         "title": "Görünüm, Temalar ve İnce Ayar",
         "subtitle": "Meles OS'i tamamen kendi zevkinize göre şekillendirin",
         "accent": "#a855f7",
@@ -138,7 +217,7 @@ TOUR_SLIDES = [
         ],
     },
     {
-        "badge": "ADIM 4 / 6  •  DONANIM & HIZ",
+        "badge": "ADIM 5 / 7  •  DONANIM & HIZ",
         "title": "Donanım, Sürücü ve Güç Yönetimi",
         "subtitle": "Performansı ve bağlantıları tek panelden kontrol edin",
         "accent": "#f59e0b",
@@ -162,7 +241,7 @@ TOUR_SLIDES = [
         ],
     },
     {
-        "badge": "ADIM 5 / 6  •  GÜVENLİK & BAKIM",
+        "badge": "ADIM 6 / 7  •  GÜVENLİK & BAKIM",
         "title": "Yedekleme, Onarım ve Kurtarma",
         "subtitle": "Sisteminiz her senaryoya karşı güvende",
         "accent": "#ef4444",
@@ -177,7 +256,7 @@ TOUR_SLIDES = [
             ),
             (
                 "Açılış Kurtarma Menüsü",
-                "Sistem açılmazsa GRUB menüsündeki 'Meles OS Kurtarma Menüsü' üzerinden gelişmiş kurtarma araçlarına ulaşabilirsiniz.",
+                "Sistem açılmazsa GRUB menüsündeki 'Meles Ayarlar ve Kurtarma Menüsü' üzerinden gelişmiş kurtarma araçlarına ulaşabilirsiniz.",
             ),
         ],
         "actions": [
@@ -186,7 +265,7 @@ TOUR_SLIDES = [
         ],
     },
     {
-        "badge": "ADIM 6 / 6  •  KISAYOLLAR & REHBER",
+        "badge": "ADIM 7 / 7  •  KISAYOLLAR & REHBER",
         "title": "Hızlı Kısayollar ve Keşfetmeye Hazırsınız",
         "subtitle": "Günlük işlerinizi hızlandıracak temel kısayollar ve belgeler",
         "accent": "#06b6d4",
@@ -216,9 +295,10 @@ TOUR_SLIDES = [
 class MelesTourWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        apply_dark_palette()
         self.setWindowTitle("Meles OS — Etkileşimli Sistem Turu")
-        self.resize(920, 640)
-        self.setMinimumSize(780, 560)
+        self.resize(1040, 740)
+        self.setMinimumSize(860, 620)
         logo = find_logo()
         if logo:
             self.setWindowIcon(QIcon(logo))
@@ -300,7 +380,7 @@ class MelesTourWindow(QMainWindow):
         self.btn_close.setCursor(Qt.PointingHandCursor)
         self.btn_close.clicked.connect(self.close)
 
-        self.progress_lbl = QLabel("1 / 6")
+        self.progress_lbl = QLabel(f"1 / {len(TOUR_SLIDES)}")
         self.progress_lbl.setObjectName("progressLabel")
 
         self.btn_prev = QPushButton("← Geri")
@@ -323,10 +403,18 @@ class MelesTourWindow(QMainWindow):
         outer.addWidget(footer)
 
     def _create_slide_widget(self, slide: dict) -> QWidget:
+        # Küçük ekranlarda veya kart sayısı fazla olan slaytlarda içerik kırpılmasın.
+        scroll = QScrollArea()
+        scroll.setObjectName("slideScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
         page = QWidget()
+        page.setObjectName("slidePage")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(36, 26, 36, 22)
-        layout.setSpacing(14)
+        layout.setContentsMargins(36, 20, 28, 18)
+        layout.setSpacing(10)
 
         badge = QLabel(slide["badge"])
         badge.setStyleSheet(
@@ -347,6 +435,7 @@ class MelesTourWindow(QMainWindow):
 
         grid = QGridLayout()
         grid.setSpacing(12)
+        columns = max(1, int(slide.get("columns", 1)))
         for idx, (card_title, card_desc) in enumerate(slide["cards"]):
             card = QFrame()
             card.setObjectName("infoCard")
@@ -362,7 +451,7 @@ class MelesTourWindow(QMainWindow):
             cd.setWordWrap(True)
             cl.addWidget(ct)
             cl.addWidget(cd)
-            grid.addWidget(card, idx, 0)
+            grid.addWidget(card, idx // columns, idx % columns)
         layout.addLayout(grid)
 
         if slide.get("actions"):
@@ -380,10 +469,11 @@ class MelesTourWindow(QMainWindow):
             layout.addLayout(act_row)
 
         layout.addStretch(1)
-        return page
+        scroll.setWidget(page)
+        return scroll
 
     def _run_action(self, action_id: str):
-        here = Path(__file__).resolve().parent
+        here = SCRIPT_DIR
         ws = here.parent
         mapping = {
             "ince_ayar": [
@@ -535,12 +625,32 @@ class MelesTourWindow(QMainWindow):
                 border-color: #38bdf8;
                 color: #ffffff;
             }
+            QScrollArea#slideScroll { background: transparent; border: none; }
+            QWidget#slidePage { background: transparent; }
+            QScrollBar:vertical {
+                background: #0b111c;
+                width: 9px;
+                margin: 4px 2px 4px 0;
+                border-radius: 4px;
+            }
+            QScrollBar::handle:vertical {
+                background: #2b3d56;
+                min-height: 28px;
+                border-radius: 4px;
+            }
+            QScrollBar::handle:vertical:hover { background: #3b5476; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+            QLabel { color: #cbd5e1; background: transparent; }
+            QDialog, QMessageBox { background-color: #090d14; color: #f5f5f5; }
+            QMessageBox QLabel { color: #f5f5f5; }
             """
         )
 
 
 def main():
     app = QApplication(sys.argv)
+    apply_dark_palette(app)
     app.setApplicationName("Meles OS Sistem Turu")
     win = MelesTourWindow()
     win.show()

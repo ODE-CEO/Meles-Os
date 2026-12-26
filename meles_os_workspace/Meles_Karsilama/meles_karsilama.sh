@@ -4,15 +4,47 @@
 # Standart: Saf Bash + YAD/GTK3 | Tam Koyu Mod & Eksiksiz Entegrasyon
 # ==============================================================================
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shc ile ELF'e derlenmiş betiklerde BASH_SOURCE güvenilir olmayabilir.
+# Önce betiğin gerçek dizinini, olmazsa standart Meles kurulum dizinini kullan.
+_meles_bul_dizin() {
+    local hedef="$1" aday src="${BASH_SOURCE[0]:-}"
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        aday="$(cd "$(dirname "$src")" && pwd)"
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    fi
+    if [ -n "${0:-}" ] && [ -f "$0" ]; then
+        aday="$(cd "$(dirname "$0")" && pwd)"
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    fi
+    for aday in "/usr/local/share/meles_karsilama" "$HOME/.local/share/meles_karsilama"; do
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    done
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        (cd "$(dirname "$src")" && pwd)
+    elif [ -n "${0:-}" ] && [ -f "$0" ]; then
+        (cd "$(dirname "$0")" && pwd)
+    else
+        printf '%s\n' "/usr/local/share/meles_karsilama"
+    fi
+}
+SCRIPT_DIR="$(_meles_bul_dizin "meles_karsilama_ui.py")"
 BELGELER_DIR="$SCRIPT_DIR/belgeler"
 AUTOSTART_DIR="$HOME/.config/autostart"
 AUTOSTART_FILE="$AUTOSTART_DIR/meles-karsilama.desktop"
 ILK_ACILIS=false
 
+ILK_ACILIS_FLAG="$HOME/.config/meles-karsilama-goruldu"
 if [ "${1:-}" == "--first-run" ]; then
     ILK_ACILIS=true
-    # Karşılama ekranı her zaman açılacak, "bir daha gösterme" sorusu çıkarmayacak
+    # Karşılama ekranı yalnızca ilk oturumda bir kez açılır; sonraki oturumlarda
+    # autostart çalıştırsa bile hemen çıkar ve kullanıcı autostart girdisini temizler.
+    if [ -f "$ILK_ACILIS_FLAG" ]; then
+        rm -f "$AUTOSTART_FILE"
+        exit 0
+    fi
+    mkdir -p "$(dirname "$ILK_ACILIS_FLAG")"
+    : > "$ILK_ACILIS_FLAG"
+    rm -f "$AUTOSTART_FILE"
 fi
 
 # ------------------------------------------------------------------------------
@@ -47,6 +79,11 @@ elif [ "$1" == "--act-2" ]; then
     belge_ac "$BELGELER_DIR/Kılavuz.odt" "*K*lavuz*"
     exit 0
 
+# [ 13 ] Linux ve Meles Belgesi (uzun rehber)
+elif [ "$1" == "--act-linux" ]; then
+    belge_ac "$BELGELER_DIR/Linux_ve_Meles.md" "*Linux*Meles*"
+    exit 0
+
 # [ 3 ] GitHub Deposu
 elif [ "$1" == "--act-3" ]; then
     xdg-open "https://github.com/ODE-CEO/Meles-Os" 2>/dev/null &
@@ -57,7 +94,7 @@ elif [ "$1" == "--act-4" ]; then
     if command -v meles-araclar &>/dev/null; then
         meles-araclar &
     elif [ -x "$SCRIPT_DIR/meles_araclar.sh" ]; then
-        bash "$SCRIPT_DIR/meles_araclar.sh" &
+        "$SCRIPT_DIR/meles_araclar.sh" &
     else
         yad --error --title="Meles Araçlar" \
             --text="Meles Araçlar Merkezi bulunamadı." --center
@@ -69,7 +106,7 @@ elif [ "$1" == "--act-5" ]; then
     if command -v meles-ince-ayar &>/dev/null; then
         meles-ince-ayar &
     elif [ -x "$SCRIPT_DIR/meles_ince_ayar.sh" ]; then
-        bash "$SCRIPT_DIR/meles_ince_ayar.sh" &
+        "$SCRIPT_DIR/meles_ince_ayar.sh" &
     else
         yad --error --title="Meles İnce Ayar" \
             --text="İnce Ayar uygulaması bulunamadı." --center
@@ -105,12 +142,40 @@ elif [ "$1" == "--act-9" ]; then
     fi
     exit 0
 
-# [ 10 ] İşletim Sistemi Turu
+# [ 10 ] İşletim Sistemi Turu (PyQt5 sistem turu; tüm Meles uygulamalarını anlatır)
 elif [ "$1" == "--act-10" ]; then
-    if [ -f "$SCRIPT_DIR/meles_tur.sh" ]; then
-        bash "$SCRIPT_DIR/meles_tur.sh" &
+    if [ -f "$SCRIPT_DIR/meles_tur_ui.py" ] && python3 -c "import PyQt5" >/dev/null 2>&1; then
+        python3 "$SCRIPT_DIR/meles_tur_ui.py" &
+    elif [ -x "$SCRIPT_DIR/meles_tur.sh" ]; then
+        "$SCRIPT_DIR/meles_tur.sh" &
     else
         yad --info --text="Meles OS Turu başlatılıyor..." --center --timeout=2 --no-buttons
+    fi
+    exit 0
+
+# [ 11 ] Meles Merkez
+elif [ "$1" == "--act-merkez" ]; then
+    if [ -x /usr/local/bin/meles_merkez.py ]; then
+        if file /usr/local/bin/meles_merkez.py 2>/dev/null | grep -qi 'ELF'; then
+            /usr/local/bin/meles_merkez.py &
+        else
+            python3 /usr/local/bin/meles_merkez.py &
+        fi
+    else
+        yad --error --title="Meles Merkez" \
+            --text="Meles Merkez uygulaması bulunamadı." --center
+    fi
+    exit 0
+
+# [ 12 ] Telefon Bağlantısı (KDE Connect / GSConnect)
+elif [ "$1" == "--act-telefon" ]; then
+    if [ -x /usr/local/bin/meles-telefon ]; then
+        /usr/local/bin/meles-telefon &
+    elif command -v kdeconnect-app &>/dev/null; then
+        kdeconnect-app &
+    else
+        yad --info --title="Telefon Bağlantısı" \
+            --text="KDE Connect veya GSConnect kurulu değil.\nMeles Paket Merkezi'nden kurabilirsiniz." --center
     fi
     exit 0
 
@@ -118,12 +183,23 @@ elif [ "$1" == "--act-10" ]; then
 elif [ "$1" == "--act-hakkinda" ]; then
     yad --about --title="Meles OS Hakkında" \
         --name="Meles OS" \
-        --version="2026.08 Titanium" \
+        --version="26S03" \
         --comments="Debian Tabanlı Modern, Hafif ve Güçlü İşletim Sistemi Dağıtımı" \
         --copyright="© 2026 Meles OS Ekibi" \
         --website="https://github.com/ODE-CEO/Meles-Os" \
         --center
     exit 0
+fi
+
+# ------------------------------------------------------------------------------
+# 2. MODERN PyQt5 KARŞILAMA MERKEZİ (VARSAYILAN)
+# ------------------------------------------------------------------------------
+if [ -f "$SCRIPT_DIR/meles_karsilama_ui.py" ]; then
+    if [ -x "$SCRIPT_DIR/meles_karsilama_ui.py" ] && file "$SCRIPT_DIR/meles_karsilama_ui.py" 2>/dev/null | grep -qi 'ELF'; then
+        exec "$SCRIPT_DIR/meles_karsilama_ui.py" "$@"
+    elif command -v python3 >/dev/null 2>&1 && python3 -c "import PyQt5" >/dev/null 2>&1; then
+        exec python3 "$SCRIPT_DIR/meles_karsilama_ui.py" "$@"
+    fi
 fi
 
 # ------------------------------------------------------------------------------
@@ -134,17 +210,20 @@ KEY=$RANDOM
 # SEKME 1: HOŞ GELDİNİZ (ORTALANMIŞ M LOGOSU VE DENGELİ SÜTUNLAR)
 yad --plug=$KEY --tabnum=1 --form --columns=2 \
     --text="<span font='32' weight='heavy' color='#38bdf8'><b>        M</b></span>\n<span font='14' weight='bold' color='#f1f5f9'><b>             MELES OS BAŞLANGIÇ MERKEZİ</b></span>\n<span font='10' color='#94a3b8'>       Sisteminizi yapılandırmak, belgeleri incelemek veya araçları açmak için seçin:</span>\n" \
-    --field="  [ 1 ]  Meles OS Nedir?:FBTN" "bash \"$0\" --act-1" \
-    --field="  [ 2 ]  Kullanım Kılavuzu:FBTN" "bash \"$0\" --act-2" \
-    --field="  [ 3 ]  GitHub Adresi:FBTN" "bash \"$0\" --act-3" \
-    --field="  [ 4 ]  Meles Araçları:FBTN" "bash \"$0\" --act-4" \
-    --field="  [ 5 ]  Tema ve Özelleştirme:FBTN" "bash \"$0\" --act-5" \
+    --field="  [ 1 ]  Meles OS Nedir?:FBTN" "\"$0\" --act-1" \
+    --field="  [ 2 ]  Kullanım Kılavuzu:FBTN" "\"$0\" --act-2" \
+    --field="  [ 3 ]  GitHub Adresi:FBTN" "\"$0\" --act-3" \
+    --field="  [ 4 ]  Meles Araçları:FBTN" "\"$0\" --act-4" \
+    --field="  [ 5 ]  Tema ve Özelleştirme:FBTN" "\"$0\" --act-5" \
     --field="":LBL "" \
-    --field="  [ 6 ]  Discord Topluluğu:FBTN" "bash \"$0\" --act-6" \
-    --field="  [ 7 ]  Tanıtım Videoları:FBTN" "bash \"$0\" --act-7" \
-    --field="  [ 8 ]  Katkıda Bulunun:FBTN" "bash \"$0\" --act-8" \
-    --field="  [ 9 ]  Uygulamalar ve Paket Kurma:FBTN" "bash \"$0\" --act-9" \
-    --field="  [ 10 ] İşletim Sistemi Turu:FBTN" "bash \"$0\" --act-10" \
+    --field="  [ 6 ]  Discord Topluluğu:FBTN" "\"$0\" --act-6" \
+    --field="  [ 7 ]  Tanıtım Videoları:FBTN" "\"$0\" --act-7" \
+    --field="  [ 8 ]  Katkıda Bulunun:FBTN" "\"$0\" --act-8" \
+    --field="  [ 9 ]  Uygulamalar ve Paket Kurma:FBTN" "\"$0\" --act-9" \
+    --field="  [ 10 ] Sistem Turu (Tüm Meles Uygulamaları):FBTN" "\"$0\" --act-10" \
+    --field="  [ 11 ] Meles Merkez'e Git:FBTN" "\"$0\" --act-merkez" \
+    --field="  [ 12 ] Telefon Bağlantısı (KDE Connect):FBTN" "\"$0\" --act-telefon" \
+    --field="  [ 13 ] Linux ve Meles Belgesi:FBTN" "\"$0\" --act-linux" \
     >/dev/null 2>&1 &
 
 # SEKME 2: SİSTEM HAKKINDA BİLGİ
@@ -155,12 +234,12 @@ UPTIME_VAL=$(uptime -p 2>/dev/null || echo "Bilinmiyor")
 yad --plug=$KEY --tabnum=2 --form \
     --text="<span font='32' weight='heavy' color='#38bdf8'><b>        M</b></span>\n<span font='14' weight='bold' color='#f1f5f9'><b>             SİSTEM VE MİMARİ BİLGİSİ</b></span>\n<span font='10' color='#94a3b8'>       Meles OS çekirdek ve donanım özeti:</span>\n" \
     --field="İşletim Sistemi:":RO "Meles OS" \
-    --field="Sürüm / Kod Adı:":RO "2026.08 Titanium" \
+    --field="Sürüm / Kod Adı:":RO "26S03" \
     --field="Taban Altyapı:":RO "Debian GNU/Linux" \
     --field="Sistem Mimarisi:":RO "$ARCH_VER" \
     --field="Linux Çekirdeği:":RO "$KERNEL_VER" \
     --field="Çalışma Süresi:":RO "$UPTIME_VAL" \
-    --field="Meles Proje Detayları:FBTN" "bash \"$0\" --act-hakkinda" \
+    --field="Meles Proje Detayları:FBTN" "\"$0\" --act-hakkinda" \
     &
 
 # ------------------------------------------------------------------------------
@@ -177,10 +256,10 @@ yad --notebook --key=$KEY --tab-pos=top \
 RET_CODE=$?
 
 if [ $RET_CODE -eq 2 ]; then
-    bash "$0" --act-hakkinda &
+    "$0" --act-hakkinda &
 fi
 
-# Karşılama ekranı her oturumda açılır; autostart dosyası silinmez.
-# (Kullanıcıya "bir daha gösterme" seçeneği sunulmaz.)
+# İlk oturum karşılama bayrağı yukarıda işlendi; autostart dosyası silinir.
+# Meles Merkez veya menüdeki "Meles Karşılama" kısayolu her zaman açılabilir.
 
 exit 0

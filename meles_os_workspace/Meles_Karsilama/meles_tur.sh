@@ -5,7 +5,29 @@
 # ==============================================================================
 
 export GTK_THEME="${GTK_THEME:-Adwaita:dark}"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shc ile ELF'e derlenmiş betiklerde BASH_SOURCE güvenilir olmayabilir.
+_meles_bul_dizin() {
+    local hedef="$1" aday src="${BASH_SOURCE[0]:-}"
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        aday="$(cd "$(dirname "$src")" && pwd)"
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    fi
+    if [ -n "${0:-}" ] && [ -f "$0" ]; then
+        aday="$(cd "$(dirname "$0")" && pwd)"
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    fi
+    for aday in "/usr/local/share/meles_karsilama" "$HOME/.local/share/meles_karsilama"; do
+        [ -f "$aday/$hedef" ] && { printf '%s\n' "$aday"; return 0; }
+    done
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        (cd "$(dirname "$src")" && pwd)
+    elif [ -n "${0:-}" ] && [ -f "$0" ]; then
+        (cd "$(dirname "$0")" && pwd)
+    else
+        printf '%s\n' "/usr/local/share/meles_karsilama"
+    fi
+}
+SCRIPT_DIR="$(_meles_bul_dizin "meles_tur_ui.py")"
 BELGELER_DIR="$SCRIPT_DIR/belgeler"
 
 if python3 -c "import PyQt5" >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/meles_tur_ui.py" ]; then
@@ -68,10 +90,10 @@ while true; do
 
     if [ $SECIM -eq 3 ]; then
         case $ADIM in
-            1|3) [ -f "$SCRIPT_DIR/meles_ince_ayar.sh" ] && bash "$SCRIPT_DIR/meles_ince_ayar.sh" & ;;
-            2) (python3 /usr/local/bin/meles_merkez.py 2>/dev/null || bash "$SCRIPT_DIR/meles_araclar.sh") & ;;
-            4) (python3 /usr/local/bin/meles_glass_center.py 2>/dev/null || bash "$SCRIPT_DIR/meles_araclar.sh") & ;;
-            5) bash "$SCRIPT_DIR/meles_araclar.sh" & ;;
+            1|3) [ -x "$SCRIPT_DIR/meles_ince_ayar.sh" ] && "$SCRIPT_DIR/meles_ince_ayar.sh" & ;;
+            2) (python3 /usr/local/bin/meles_merkez.py 2>/dev/null || "$SCRIPT_DIR/meles_araclar.sh") & ;;
+            4) (python3 /usr/local/bin/meles_glass_center.py 2>/dev/null || "$SCRIPT_DIR/meles_araclar.sh") & ;;
+            5) "$SCRIPT_DIR/meles_araclar.sh" & ;;
             6) xdg-open "$BELGELER_DIR/Kılavuz.odt" 2>/dev/null & ;;
         esac
         continue
