@@ -194,7 +194,7 @@ def scan_driver_items():
             gpu_pkgs = ["firmware-misc-nonfree", "mesa-vulkan-drivers"]
         items.append({
             "id": "gpu",
-            "icon": "🎮",
+            "icon": "O",
             "title": "Ekran Kartı Sürücüsü (GPU)",
             "devices": gpu_names,
             "description": gpu_desc,
@@ -227,7 +227,7 @@ def scan_driver_items():
     net_lines.extend(f"• USB: {u}" for u in net_usb)
     items.append({
         "id": "network",
-        "icon": "📶",
+        "icon": "A",
         "title": "Wi-Fi ve Ağ Kartı Sürücüleri",
         "devices": "\n".join(net_lines) if net_lines else "• Genel Ethernet / Kablosuz ağ aygıtı profili",
         "description": "Kablosuz ağ (Wi-Fi) ve kablolu Ethernet yongaları için gerekli çekirdek firmware paketleri.",
@@ -245,7 +245,7 @@ def scan_driver_items():
     audio_lines.extend(f"• USB: {u}" for u in bt_usb)
     items.append({
         "id": "audio_bt",
-        "icon": "🔊",
+        "icon": "S",
         "title": "Ses ve Bluetooth Donanımı",
         "devices": "\n".join(audio_lines) if audio_lines else "• Standart ses ve Bluetooth alt sistemi",
         "description": "Modern Intel/AMD SOF ses yongaları ve Bluetooth adaptörleri için firmware ve araçlar.",
@@ -268,7 +268,7 @@ def scan_driver_items():
         cpu_pkgs = ["firmware-linux", "firmware-misc-nonfree"]
     items.append({
         "id": "cpu_fw",
-        "icon": "🧠",
+        "icon": "I",
         "title": "İşlemci Mikro Kodu & Sistem Firmware",
         "devices": cpu_label,
         "description": cpu_desc,
@@ -279,7 +279,7 @@ def scan_driver_items():
     # 5. Yazıcı & Tarayıcı (İsteğe Bağlı)
     items.append({
         "id": "printers",
-        "icon": "🖨️",
+        "icon": "Y",
         "title": "Yazıcı ve Tarayıcı Sürücüleri (İsteğe Bağlı)",
         "devices": "• CUPS Yazdırma Servisi ve Evrensel Sürücü Paketi",
         "description": "HP, Canon, Epson, Brother ve ağ yazıcıları için otomatik tanıma ve yazdırma sürücüleri.",
@@ -352,11 +352,11 @@ class MelesDriverCenter(QMainWindow):
         title_col.addWidget(subtitle)
         hl.addLayout(title_col, 1)
 
-        self.scan_btn = QPushButton("↻  Donanımı Tara")
+        self.scan_btn = QPushButton("Donanımı Tara")
         self.scan_btn.setCursor(Qt.PointingHandCursor)
         self.scan_btn.clicked.connect(self.refresh_hardware)
 
-        self.install_all_btn = QPushButton("⚡  Önerilen Tüm Sürücüleri Kur")
+        self.install_all_btn = QPushButton("Önerilen Tüm Sürücüleri Kur")
         self.install_all_btn.setObjectName("primaryButton")
         self.install_all_btn.setCursor(Qt.PointingHandCursor)
         self.install_all_btn.clicked.connect(self.install_all_recommended)
@@ -391,7 +391,7 @@ class MelesDriverCenter(QMainWindow):
         footer = QHBoxLayout()
         self.status = QLabel("Hazır.")
         self.status.setObjectName("muted")
-        self.reboot_btn = QPushButton("↻  Sistemi Yeniden Başlat")
+        self.reboot_btn = QPushButton("Sistemi Yeniden Başlat")
         self.reboot_btn.setCursor(Qt.PointingHandCursor)
         self.reboot_btn.clicked.connect(self.reboot_system)
         footer.addWidget(self.status, 1)
@@ -427,10 +427,10 @@ class MelesDriverCenter(QMainWindow):
             title_lbl.setObjectName("cardHeading")
 
             if item["all_installed"]:
-                badge = QLabel("✓  Kurulu ve Hazır")
+                badge = QLabel("Kurulu ve Hazır")
                 badge.setObjectName("badgeOk")
             else:
-                badge = QLabel(f"⬇  {len(item['missing'])} paket kurulabilir")
+                badge = QLabel(f"{len(item['missing'])} paket kurulabilir")
                 badge.setObjectName("badgePending")
 
             top.addWidget(title_lbl)

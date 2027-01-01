@@ -35,6 +35,9 @@ bildirim_hedefi() {
         for pid in $(pgrep -u "$uid" -x gnome-shell 2>/dev/null; \
                      pgrep -u "$uid" -x plasmashell 2>/dev/null; \
                      pgrep -u "$uid" -x xfce4-session 2>/dev/null; \
+                     pgrep -u "$uid" -x fluxbox 2>/dev/null; \
+                     pgrep -u "$uid" -x tint2 2>/dev/null; \
+                     pgrep -u "$uid" -x xfdesktop 2>/dev/null; \
                      pgrep -u "$uid" -x Xorg 2>/dev/null; \
                      pgrep -u "$uid" -x Xwayland 2>/dev/null); do
             disp=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null |
@@ -123,17 +126,66 @@ tetikle() {
         "--sure=${MELES_BEKCI_BSOD_SURESI:-10}" >> "$KAYNAK_LOG" 2>&1 || true
 }
 
+# Gercek anlik CPU kullanimi (/proc/stat iki ornek arasi fark).
+CPU_PREV_TOTAL=""
+CPU_PREV_IDLE=""
+CPU_ANLIK_ORAN=""
+cpu_anlik_guncelle() {
+    [ -r /proc/stat ] || return 0
+    local _cpu user nice system idle iowait irq softirq steal guest guest_nice
+    read -r _cpu user nice system idle iowait irq softirq steal guest guest_nice < /proc/stat || return 0
+    local total=$((user + nice + system + idle + iowait + irq + softirq + steal))
+    local idle_all=$((idle + iowait))
+    if [ -n "$CPU_PREV_TOTAL" ] && [ $((total - CPU_PREV_TOTAL)) -gt 0 ]; then
+        local dt=$((total - CPU_PREV_TOTAL))
+        local di=$((idle_all - CPU_PREV_IDLE))
+        [ "$di" -lt 0 ] && di=0
+        [ "$di" -gt "$dt" ] && di=$dt
+        CPU_ANLIK_ORAN=$(( (dt - di) * 100 / dt ))
+    fi
+    CPU_PREV_TOTAL="$total"
+    CPU_PREV_IDLE="$idle_all"
+}
+
+# En yuksek CPU sicakligini santigrat olarak dondurur (thermal_zone + hwmon).
+sicaklik_oku() {
+    local f v max="" c
+    for f in /sys/class/thermal/thermal_zone*/temp /sys/class/hwmon/hwmon*/temp*_input; do
+        [ -r "$f" ] || continue
+        v=$(cat "$f" 2>/dev/null | tr -d '[:space:]')
+        [[ "$v" =~ ^-?[0-9]+$ ]] || continue
+        # Deger genellikle miliderecedir (85000); bazi suruculer dogrudan C verir.
+        if [ "${v#-}" -gt 200 ]; then
+            v=$((v / 1000))
+        fi
+        # Gecersiz/asiri degerleri (ornek -127 veya 0) yok say.
+        [ "$v" -ge 1 ] && [ "$v" -le 150 ] || continue
+        if [ -z "$max" ] || [ "$v" -gt "$max" ]; then max="$v"; fi
+    done
+    printf '%s' "$max"
+}
+
 # Durum Bayrakları (Spam engelleme kilidi)
 ONCEKI_SARJ_DURUMU=""
 UYARI_20_VERILDI=0
 UYARI_10_VERILDI=0
 RAM_UYARI_VERILDI=0
+CPU_UYARI_VERILDI=0
+SICAKLIK_UYARI_VERILDI=0
+DISK_UYARI_SAYISI=0
+declare -A DISK_UYARI_VERILDI=()
 GUNCELLEME_SAYISI=-1
 DONGU=0
 RAM_ASIM=0
 CPU_ASIM=0
 SON_TETIK=0
 SON_KERNEL_HATASI="$(kernel_hatasi_son || true)"
+
+# Esik degerleri (ortam degiskeniyle ozellestirilebilir)
+DISK_ESIK="${MELES_BEKCI_DISK_ESIK:-90}"
+RAM_ESIK="${MELES_BEKCI_RAM_ESIK:-90}"
+CPU_ESIK="${MELES_BEKCI_CPU_ESIK:-90}"
+SICAKLIK_ESIK="${MELES_BEKCI_SICAKLIK_ESIK:-85}"
 
 # Battery/RAM checks run every five seconds; package indexes are checked after
 # ten minutes and then every six hours.
@@ -198,8 +250,61 @@ while true; do
     fi
 
     # --------------------------------------------------------------------------
-    # 3. RAM / CPU AŞIRI YÜK İZLEME (BSOD TETİKLEYİCİ)
+    # 3. DİSK / RAM / CPU / SICAKLIK UYARILARI VE AŞIRI YÜK (BSOD) İZLEME
     # --------------------------------------------------------------------------
+    # Anlik CPU kullanimini her dongude guncelle (uyari icin gercek oran).
+    cpu_anlik_guncelle
+
+    # 3a. Disk doluluk uyarilari: %90 ve uzeri bagli yerel diskler.
+    if command -v df >/dev/null 2>&1; then
+        while IFS='|' read -r D_MOUNT D_PCT; do
+            [ -n "$D_MOUNT" ] || continue
+            if [ "${D_PCT:-0}" -ge "$DISK_ESIK" ]; then
+                if [ -z "${DISK_UYARI_VERILDI[$D_MOUNT]+x}" ]; then
+                    DISK_UYARI_VERILDI["$D_MOUNT"]=1
+                    DISK_UYARI_SAYISI=$((DISK_UYARI_SAYISI + 1))
+                    bildir "Disk Alanı Doluyor" "$D_MOUNT bağlama noktasında disk kullanımı %$D_PCT seviyesine ulaştı. Gereksiz dosyaları temizleyin." "drive-harddisk" "normal"
+                fi
+            elif [ "${D_PCT:-0}" -lt $((DISK_ESIK - 5)) ]; then
+                if [ -n "${DISK_UYARI_VERILDI[$D_MOUNT]+x}" ]; then
+                    unset 'DISK_UYARI_VERILDI[$D_MOUNT]'
+                    [ "$DISK_UYARI_SAYISI" -gt 0 ] && DISK_UYARI_SAYISI=$((DISK_UYARI_SAYISI - 1))
+                fi
+            fi
+        done < <(df -P -l -x tmpfs -x devtmpfs -x squashfs -x iso9660 2>/dev/null |
+            awk 'NR > 1 && $5 ~ /^[0-9]+%$/ { gsub(/%/, "", $5); print $6 "|" $5 }')
+    fi
+
+    # 3b. CPU sicaklik uyarisi: thermal_zone ve hwmon degerleri.
+    SICAKLIK=$(sicaklik_oku)
+    if [ -n "$SICAKLIK" ]; then
+        if [ "$SICAKLIK" -ge "$SICAKLIK_ESIK" ]; then
+            if [ "$SICAKLIK_UYARI_VERILDI" -eq 0 ]; then
+                if [ "$SICAKLIK" -ge $((SICAKLIK_ESIK + 10)) ]; then
+                    SICAKLIK_ACILIYET="critical"
+                    SICAKLIK_BASLIK="KRİTİK CPU SICAKLIĞI!"
+                else
+                    SICAKLIK_ACILIYET="normal"
+                    SICAKLIK_BASLIK="CPU Sıcaklığı Yükseldi"
+                fi
+                bildir "$SICAKLIK_BASLIK" "İşlemci sıcaklığı ${SICAKLIK}°C seviyesinde. Yoğun uygulamaları kapatın ve havalandırmayı kontrol edin." "dialog-warning" "$SICAKLIK_ACILIYET"
+                SICAKLIK_UYARI_VERILDI=1
+            fi
+        elif [ "$SICAKLIK" -lt $((SICAKLIK_ESIK - 10)) ]; then
+            SICAKLIK_UYARI_VERILDI=0
+        fi
+    fi
+
+    # 3c. Anlik CPU kullanimi uyarisi (%90+) ve RAM uyarisi (%90+).
+    if [ -n "${CPU_ANLIK_ORAN:-}" ] && [ "${CPU_ANLIK_ORAN:-0}" -ge "$CPU_ESIK" ]; then
+        if [ "$CPU_UYARI_VERILDI" -eq 0 ]; then
+            bildir "Yüksek İşlemci Kullanımı" "İşlemci kullanımı %$CPU_ANLIK_ORAN seviyesine ulaştı. Hangi uygulamanın yorduğunu kontrol edin." "dialog-warning" "normal"
+            CPU_UYARI_VERILDI=1
+        fi
+    elif [ -n "${CPU_ANLIK_ORAN:-}" ] && [ "${CPU_ANLIK_ORAN:-0}" -lt $((CPU_ESIK - 15)) ]; then
+        CPU_UYARI_VERILDI=0
+    fi
+
     if [ $((SIMDI - SON_TETIK)) -ge 60 ]; then
         RAM_ORAN=$(awk '/MemTotal:/ {total=$2} /MemAvailable:/ {available=$2} END {if (total > 0) printf "%.0f", (total-available)/total*100}' /proc/meminfo 2>/dev/null)
         RAM_MB=$(awk '/MemAvailable:/ {printf "%.0f", $2/1024}' /proc/meminfo 2>/dev/null)
@@ -209,10 +314,10 @@ while true; do
         CPU_ORAN=$(awk -v y="${YUK:-0}" -v c="${CPU_SAY:-1}" 'BEGIN { if (c > 0) printf "%.0f", (y / c) * 100; else print 0 }')
         CPU_PSI=$(psi_oku /proc/pressure/cpu some avg60)
 
-        if [ "${RAM_ORAN:-0}" -ge 85 ] && [ "$RAM_UYARI_VERILDI" -eq 0 ] && [ "${RAM_ORAN:-0}" -lt 94 ]; then
-            bildir "Yüksek Bellek Kullanımı" "RAM kullanımı %$RAM_ORAN seviyesinde. Önbelleği temizleyebilirsiniz." "dialog-warning" "normal"
+        if [ "${RAM_ORAN:-0}" -ge "$RAM_ESIK" ] && [ "$RAM_UYARI_VERILDI" -eq 0 ]; then
+            bildir "Yüksek Bellek Kullanımı" "RAM kullanımı %$RAM_ORAN seviyesinde. Önbelleği temizleyebilir veya gereksiz uygulamaları kapatabilirsiniz." "dialog-warning" "normal"
             RAM_UYARI_VERILDI=1
-        elif [ "${RAM_ORAN:-0}" -lt 75 ]; then
+        elif [ "${RAM_ORAN:-0}" -lt $((RAM_ESIK - 10)) ]; then
             RAM_UYARI_VERILDI=0
         fi
 

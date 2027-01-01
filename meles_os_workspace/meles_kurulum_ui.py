@@ -35,6 +35,7 @@ from PyQt5.QtGui import (
     QFont,
     QIcon,
     QPainter,
+    QPainterPath,
     QPalette,
     QPen,
     QPixmap,
@@ -44,6 +45,7 @@ from PyQt5.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDoubleSpinBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -354,6 +356,229 @@ def detect_disks():
     return disks
 
 
+def detect_partitions(allowed_disks=None):
+    """Read real disk partitions via lsblk without modifying anything."""
+    parts = []
+    allowed = set(allowed_disks) if allowed_disks is not None else None
+
+    def _walk(node, parent_disk=""):
+        ntype = node.get("type", "")
+        name = node.get("name", "")
+        path = node.get("path") or (f"/dev/{name}" if name else "")
+        if ntype == "disk":
+            parent_disk = path
+        elif ntype == "part" and path:
+            pk = node.get("pkname")
+            disk_path = f"/dev/{pk}" if pk else parent_disk
+            if allowed is None or disk_path in allowed:
+                size_b = int(node.get("size") or 0)
+                parts.append(
+                    {
+                        "path": path,
+                        "name": name,
+                        "disk": disk_path,
+                        "size_bytes": size_b,
+                        "size_str": format_bytes(size_b),
+                        "fstype": (node.get("fstype") or "").strip(),
+                        "label": (node.get("label") or "").strip(),
+                        "mountpoint": (node.get("mountpoint") or "").strip(),
+                    }
+                )
+        for child in node.get("children") or []:
+            _walk(child, parent_disk)
+
+    try:
+        res = subprocess.run(
+            ["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,FSTYPE,LABEL,MOUNTPOINT,TYPE,PKNAME"],
+            capture_output=True,
+            text=True,
+            timeout=4,
+        )
+        if res.returncode == 0:
+            data = json.loads(res.stdout)
+            for dev in data.get("blockdevices", []):
+                _walk(dev)
+    except Exception:
+        pass
+    return parts
+
+
+def detect_free_regions(allowed_disks=None):
+    """Detect unallocated free space regions (in MiB) on disks via lsblk without modifying anything."""
+    regions = []
+    disk_meta = {}
+    allowed = set(allowed_disks) if allowed_disks is not None else None
+    mib = 1024 * 1024
+    min_gap_bytes = 50 * mib
+
+    try:
+        res = subprocess.run(
+            ["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,START,LOG-SEC,PTTYPE,TYPE"],
+            capture_output=True,
+            text=True,
+            timeout=4,
+        )
+        if res.returncode != 0:
+            return regions, disk_meta
+        data = json.loads(res.stdout)
+        for dev in data.get("blockdevices", []):
+            if dev.get("type") != "disk":
+                continue
+            name = dev.get("name", "")
+            disk_path = dev.get("path") or (f"/dev/{name}" if name else "")
+            if not disk_path or name.startswith(("loop", "ram", "zram")):
+                continue
+            if allowed is not None and disk_path not in allowed:
+                continue
+            disk_size = int(dev.get("size") or 0)
+            if disk_size <= 2 * mib:
+                continue
+            log_sec = int(dev.get("log-sec") or 512)
+            if log_sec <= 0:
+                log_sec = 512
+            pttype = (dev.get("pttype") or "").strip().lower()
+            children = [c for c in (dev.get("children") or []) if c.get("type") == "part"]
+            disk_meta[disk_path] = {
+                "size_bytes": disk_size,
+                "pttype": pttype,
+                "part_count": len(children),
+            }
+
+            usable_start = mib
+            usable_end = disk_size - mib
+            if usable_end <= usable_start:
+                continue
+
+            intervals = []
+            unknown_start = False
+            for child in children:
+                c_start = child.get("start")
+                c_size = int(child.get("size") or 0)
+                if c_start is None:
+                    unknown_start = True
+                    break
+                s_b = int(c_start) * log_sec
+                e_b = s_b + c_size
+                intervals.append((s_b, e_b))
+
+            if unknown_start:
+                continue
+
+            intervals.sort(key=lambda x: x[0])
+            cursor = usable_start
+            for s_b, e_b in intervals:
+                if s_b - cursor >= min_gap_bytes:
+                    s_mib = (cursor + mib - 1) // mib
+                    e_mib = s_b // mib
+                    if e_mib - s_mib >= 50:
+                        g_bytes = (e_mib - s_mib) * mib
+                        regions.append(
+                            {
+                                "disk": disk_path,
+                                "start_mib": s_mib,
+                                "end_mib": e_mib,
+                                "size_bytes": g_bytes,
+                                "size_str": format_bytes(g_bytes),
+                            }
+                        )
+                cursor = max(cursor, e_b)
+
+            if usable_end - cursor >= min_gap_bytes:
+                s_mib = (cursor + mib - 1) // mib
+                e_mib = usable_end // mib
+                if e_mib - s_mib >= 50:
+                    g_bytes = (e_mib - s_mib) * mib
+                    regions.append(
+                        {
+                            "disk": disk_path,
+                            "start_mib": s_mib,
+                            "end_mib": e_mib,
+                            "size_bytes": g_bytes,
+                            "size_str": format_bytes(g_bytes),
+                        }
+                    )
+    except Exception:
+        pass
+    return regions, disk_meta
+
+
+def partition_os_kind(part):
+    """Heuristic, read-only classification of a partition for dual-boot guidance."""
+    fs = (part.get("fstype") or "").strip().lower()
+    label = (part.get("label") or "").strip()
+    ll = label.lower()
+    mp = part.get("mountpoint") or ""
+    if fs in ("ntfs", "ntfs3", "exfat") or "windows" in ll or "microsoft" in ll:
+        return "Windows"
+    if fs in ("vfat", "fat", "fat32", "fat16", "msdos"):
+        if (ll in ("efi", "esp", "system", "boot", "efi system partition")
+                or "efi" in ll or "esp" in ll or mp.startswith("/boot/efi")):
+            return "EFI Sistem Bölümü"
+        return "FAT32 / Önyükleme"
+    if fs in ("ext4", "ext3", "ext2", "btrfs", "xfs"):
+        return "Linux bölümü"
+    if fs in ("swap", "linux-swap"):
+        return "Takas (swap)"
+    return ""
+
+
+class DiskCapacityBar(QWidget):
+    """Segmented visual bar for disk capacity: existing / planned / free."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._segments = []
+        self._total = 0
+        self.setMinimumHeight(30)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setToolTip(
+            "Disk kapasite dağılımı: mevcut bölümler, Meles OS için ayrılan/planlanan alan ve boş alan"
+        )
+
+    def set_segments(self, segments, total=0):
+        self._segments = [
+            (int(v), str(c), str(lbl)) for v, c, lbl in segments if int(v) > 0
+        ]
+        self._total = int(total) if total else sum(v for v, _c, _l in self._segments)
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        rect = self.rect().adjusted(1, 1, -1, -1)
+        if rect.width() <= 4 or rect.height() <= 4:
+            painter.end()
+            return
+        radius = min(10.0, rect.height() / 2.0)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(rect), radius, radius)
+        painter.fillPath(path, QBrush(QColor("#111a2b")))
+        painter.save()
+        painter.setClipPath(path)
+        total = max(1, self._total)
+        x = float(rect.left())
+        avail = float(rect.width())
+        for value, color, _label in self._segments:
+            width = avail * (float(value) / float(total))
+            if width <= 0:
+                continue
+            painter.fillRect(QRectF(x, float(rect.top()), width, float(rect.height())), QColor(color))
+            if width > 3.0:
+                painter.setPen(QPen(QColor(5, 10, 20, 180), 1))
+                painter.drawLine(QPointF(x, float(rect.top())), QPointF(x, float(rect.bottom())))
+            x += width
+        if x < float(rect.right()) - 0.5:
+            painter.fillRect(
+                QRectF(x, float(rect.top()), float(rect.right()) - x, float(rect.height())),
+                QColor("#334155"),
+            )
+        painter.restore()
+        painter.setPen(QPen(QColor("#3b4a63"), 1))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRoundedRect(QRectF(rect), radius, radius)
+        painter.end()
+
+
 def check_system_environment():
     ram_gb = 0.0
     try:
@@ -398,6 +623,87 @@ def check_system_environment():
     }
 
 
+def load_hardware_profile(env=None):
+    """Donanım profilini meles-donanim-denetimi.sh veya /run dosyasından okur."""
+    data = {}
+    script = None
+    for cand in (
+        SCRIPT_DIR / "meles_donanim_denetimi.sh",
+        Path("/usr/local/bin/meles-donanim-denetimi.sh"),
+        Path("/home/yagiz/meles_os_workspace/meles_donanim_denetimi.sh"),
+    ):
+        if cand.is_file():
+            script = cand
+            break
+    if script is not None:
+        try:
+            res = subprocess.run(
+                ["/bin/bash", str(script), "--json"],
+                capture_output=True, text=True, timeout=6,
+            )
+            if res.returncode == 0 and (res.stdout or "").strip():
+                data = json.loads(res.stdout.strip().splitlines()[-1])
+        except Exception:
+            data = {}
+    if not data:
+        for pf in (Path("/run/meles-donanim-profili"), Path("/etc/meles-donanim-profili")):
+            try:
+                for line in pf.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if "=" in line:
+                        k, v = line.split("=", 1)
+                        data.setdefault(k.strip(), v.strip())
+                if data:
+                    break
+            except Exception:
+                continue
+    env = env or {}
+    ram_mb = data.get("ram_mb") or data.get("RAM_MB") or int(round(float(env.get("ram_gb") or 0) * 1024))
+    cpu = data.get("cpu") or data.get("CPU_CEKIRDEK") or env.get("cpu_count") or 1
+    try:
+        ram_mb = int(ram_mb)
+    except Exception:
+        ram_mb = 0
+    try:
+        cpu = int(cpu)
+    except Exception:
+        cpu = 1
+    disk_gb = 0
+    try:
+        disk_gb = int(data.get("disk_gb") or data.get("DISK_GB") or 0)
+    except Exception:
+        disk_gb = 0
+    profil = data.get("profil") or data.get("PROFIL") or ""
+    if not profil:
+        if ram_mb < 2048 or cpu <= 2 or (0 < disk_gb < 12):
+            profil = "dusuk"
+        elif ram_mb < 3900:
+            profil = "dengeli"
+        else:
+            profil = "yuksek"
+    onerilen = data.get("onerilen_masaustu") or data.get("ONERILEN_MASAUSTU") or ""
+    if not onerilen:
+        if profil == "dusuk":
+            onerilen = "flutbox" if (ram_mb < 1536 or cpu <= 1 or (0 < disk_gb < 10)) else "xfce"
+        else:
+            onerilen = "gnome"
+    if onerilen not in ("gnome", "xfce", "kde", "macos", "flutbox"):
+        onerilen = "gnome"
+    labels = {"dusuk": "Düşük Kaynak", "dengeli": "Dengeli", "yuksek": "Yüksek Performans"}
+    dkm = data.get("dusuk_kaynak_modu", data.get("DUSUK_KAYNAK_MODU", ""))
+    return {
+        "profil": profil,
+        "profil_adi": labels.get(profil, profil),
+        "onerilen_masaustu": onerilen,
+        "ram_mb": ram_mb,
+        "cpu": cpu,
+        "disk_gb": disk_gb,
+        "gerekce": data.get("gerekce") or data.get("GEREKCE") or "Donanım profili otomatik hesaplandı",
+        "dusuk_kaynak_modu": str(dkm).strip().lower() in ("1", "true", "evet"),
+    }
+
+
+SIMPLE_STEP_KEYS = ["welcome", "disk", "kullanici", "ozet", "kurulum", "bitis"]
+
 STEPS = [
     ("welcome", "Hoş Geldiniz"),
     ("dil_konum", "Dil && Bölge"),
@@ -411,6 +717,10 @@ STEPS = [
     ("kurulum", "Kurulum"),
     ("bitis", "Tamamlandı"),
 ]
+
+
+STEP_INDEX = {key: idx for idx, (key, _label) in enumerate(STEPS)}
+SIMPLE_STEP_INDICES = [STEP_INDEX[k] for k in SIMPLE_STEP_KEYS]
 
 
 LANGUAGE_CHOICES = [
@@ -624,10 +934,11 @@ DESKTOP_CHOICES = [
         "badge": "VARSAYILAN",
         "dm": "gdm3",
         "session": "gnome-xorg",
-        "summary": "Güncel GNOME masaüstü; Meles ArcMenu başlat menüsü ve ortalanmış ikon görev çubuğu ile gelir.",
+        "summary": "Güncel GNOME masaüstü; macOS tarzı yüzen Dash-to-Dock dock'u, ArcMenu başlat menüsü ve üst çubuk ile gelir.",
         "features": [
             "GDM3 oturum yöneticisi ve GNOME Xorg oturumu",
-            "ArcMenu Windows düzeni ve Dash-to-Panel ortalanmış ikon çubuğu",
+            "ArcMenu Windows düzeni üst çubukta solda; saat ortada, sistem tepsisi sağda",
+            "Alt ortada yüzen, yuvarlatılmış, yarı saydam ve hover büyütmeli Dash-to-Dock dock",
             "Blur, bildirim ve kaynak izleme Meles GNOME uzantıları",
         ],
     },
@@ -695,7 +1006,7 @@ DESKTOP_CHOICES = [
 SYSTEM_PROFILES = [
     {
         "id": "Masaüstü",
-        "icon": "🖥️",
+        "icon": "M",
         "badge": "ÖNERİLEN",
         "color": "#d4d4d4",
         "disk_req": "12 GB+",
@@ -709,7 +1020,7 @@ SYSTEM_PROFILES = [
     },
     {
         "id": "Oyun İstasyonu",
-        "icon": "🎮",
+        "icon": "O",
         "badge": "PERFORMANS",
         "color": "#bdbdbd",
         "disk_req": "18 GB+",
@@ -724,7 +1035,7 @@ SYSTEM_PROFILES = [
     },
     {
         "id": "Geliştirici",
-        "icon": "💻",
+        "icon": "G",
         "badge": "KODLAMA",
         "color": "#d4d4d4",
         "disk_req": "15 GB+",
@@ -739,7 +1050,7 @@ SYSTEM_PROFILES = [
     },
     {
         "id": "Siber Güvenlik",
-        "icon": "🛡️",
+        "icon": "S",
         "badge": "GÜVENLİK",
         "color": "#7dd3fc",
         "disk_req": "12 GB+",
@@ -749,12 +1060,12 @@ SYSTEM_PROFILES = [
             "Siber Güvenlik kataloğu: Nmap, Wireshark, Tshark, Tcpdump ve Netcat",
             "Sızma testi: Nikto, SQLmap, Gobuster, Dirb, Wfuzz ve Hydra",
             "Parola ve kablosuz: John, Hashcat, Aircrack-ng; savunma: ClamAV, Lynis, Rkhunter, Chkrootkit ve KeePassXC",
-            "Güvenlik araçları varsayılan kurulmaz; Ek Yazılım adımında seçilenler internetten kurulur",
+            "Bu profil seçildiğinde güvenlik araçları Ek Yazılım adımında otomatik işaretlenir; istemediklerinizi kaldırabilirsiniz",
         ],
     },
     {
         "id": "Sunucu",
-        "icon": "🗄️",
+        "icon": "S",
         "badge": "AĞ & SERVİS",
         "color": "#c4c4c4",
         "disk_req": "8 GB+",
@@ -768,7 +1079,7 @@ SYSTEM_PROFILES = [
     },
     {
         "id": "Minimal",
-        "icon": "⚡",
+        "icon": "M",
         "badge": "HAFİF",
         "color": "#cccccc",
         "disk_req": "8 GB+",
@@ -914,6 +1225,33 @@ SOFTWARE_RECOMMENDED = (
     "Kodlama/Python Pip & Venv",
 )
 
+# Sistem türü profili seçildiğinde ek yazılım kataloğunda otomatik işaretlenecek
+# paketler. Anahtarlar "Kategori/Uygulama Adı" biçimindedir; kullanıcının
+# sonradan yaptığı işaretleme değişiklikleri korunur.
+PROFILE_SOFTWARE_MAP = {
+    "Masaüstü": tuple(SOFTWARE_RECOMMENDED),
+    "Oyun İstasyonu": (
+        "Oyun/Steam",
+        "Oyun/Lutris",
+        "Oyun/Wine + Winetricks",
+        "Oyun/GameMode & MangoHud",
+    ),
+    "Geliştirici": (
+        "Kodlama/Geany & Git",
+        "Kodlama/Build-Essential (GCC)",
+        "Kodlama/Python Pip & Venv",
+        "Kodlama/Vim & ShellCheck",
+    ),
+    "Siber Güvenlik": tuple(
+        f"{cat}/{app}"
+        for cat, _sub, items in SOFTWARE_CATALOG
+        if cat.startswith("Siber Güvenlik")
+        for app, _pkg, _desc, _default in items
+    ),
+    "Sunucu": (),
+    "Minimal": (),
+}
+
 # Zorunlu Meles uygulamaları: kurulumda işaretli gelir, kullanıcı işaretini
 # kaldıramaz ve hedef sistemden kaldırılamaz. Meles Güncelleme Merkezi tüm
 # Meles uygulamalarının güncellemelerini yöneten zorunlu bileşendir.
@@ -922,6 +1260,10 @@ MELES_MANDATORY_APPS = frozenset({"meles-guncelleme"})
 # Kendi geliştirdiğimiz Meles uygulamaları: kurulumda işaretli bırakılanlar kalır,
 # işareti kaldırılanlar hedef sistemden (uygulama, kısayol ve otomatik başlatma
 # girdileriyle birlikte) kaldırılır. Varsayılan olarak tümü kurulu gelir.
+# Menüde tek giriş kuralı gereği Meles Ayarlar, Gelişmiş Ayarlar, Kontrol Merkezi,
+# Araç Kutusu, İnce Ayar, Flutbox paneli, paket merkezleri ve kurtarma testi ayrı
+# uygulama olarak listelenmez; bunlar Meles Ayarlar kartlarından açılan arka uç
+# araçlarıdır ve her zaman Meles Ayarlar ile birlikte kurulur.
 MELES_APP_CATALOG = [
     (
         "meles-merkez",
@@ -933,6 +1275,17 @@ MELES_APP_CATALOG = [
             "/usr/share/applications/Meles_Merkez.desktop",
             "/etc/skel/Desktop/Meles_Merkez.desktop",
             "/etc/skel/Masaüstü/Meles_Merkez.desktop",
+        ),
+    ),
+    (
+        "meles-ayarlar",
+        "Meles Ayarlar",
+        "Sistem, güvenlik, ağ, donanım ve kişiselleştirme ayarları",
+        True,
+        (
+            "/usr/local/bin/meles_ayarlar.py",
+            "/usr/local/bin/meles-ayarlar-merkez",
+            "/usr/share/applications/Meles_Ayarlar.desktop",
         ),
     ),
     (
@@ -974,36 +1327,6 @@ MELES_APP_CATALOG = [
         ),
     ),
     (
-        "meles-kontrol",
-        "Meles Kontrol Merkezi",
-        "Donanım, kaynak izleme ve performans yönetimi",
-        True,
-        (
-            "/usr/local/bin/meles_glass_center.py",
-            "/usr/share/applications/Meles_Kontrol_Merkezi.desktop",
-        ),
-    ),
-    (
-        "meles-paket-guncelleme",
-        "Paket Kurma ve Güncelleme Merkezi",
-        "Paket kurun, kaldırın ve sistemi güncelleyin",
-        True,
-        (
-            "/usr/local/bin/meles-guncelleme-merkezi",
-            "/usr/share/applications/Meles_Paket_Guncelleme.desktop",
-        ),
-    ),
-    (
-        "meles-paket-merkezi",
-        "Meles Paket Merkezi",
-        "Depolardaki paketleri arayın, kurun veya kaldırın",
-        True,
-        (
-            "/usr/local/bin/meles-hizli-yukleyici.sh",
-            "/usr/share/applications/Meles_Paket_Yukleyici.desktop",
-        ),
-    ),
-    (
         "meles-sistem-onarim",
         "Meles Sistem Onarımı",
         "Paket, önyükleme ve sürücü tanılaması çalıştırın",
@@ -1032,37 +1355,6 @@ MELES_APP_CATALOG = [
         (
             "/usr/local/bin/meles-ekran-alintisi",
             "/usr/share/applications/Meles_Ekran_Alintisi.desktop",
-        ),
-    ),
-    (
-        "meles-gelismis-ayarlar",
-        "Gelişmiş Ayarlar",
-        "Sistem ve görünüm kontrol merkezi",
-        True,
-        (
-            "/usr/local/bin/meles-ayarlar-gui",
-            "/usr/local/bin/meles-ayarlar",
-            "/usr/share/applications/Meles_Gelismis_Ayarlar.desktop",
-        ),
-    ),
-    (
-        "meles-suite",
-        "Meles Suite",
-        "Meles sistem araçları paketi",
-        True,
-        (
-            "/usr/local/bin/meles-suite",
-            "/usr/share/applications/Meles_Suite.desktop",
-        ),
-    ),
-    (
-        "meles-app",
-        "Meles App",
-        "Meles uygulama yöneticisi",
-        True,
-        (
-            "/usr/local/bin/meles-app",
-            "/usr/share/applications/Meles_App.desktop",
         ),
     ),
     (
@@ -1127,18 +1419,6 @@ MELES_APP_CATALOG = [
         (
             "/usr/local/bin/meles-exe-runner.sh",
             "/usr/share/applications/meles-exe-runner.desktop",
-        ),
-    ),
-    (
-        "meles-kurtarma-test",
-        "Kurtarma Menüsü Testi",
-        "Hata ekranı ve Meles Ayarlar ve Kurtarma Menüsü testi",
-        True,
-        (
-            "/usr/local/bin/meles-kurtarma-test",
-            "/usr/share/applications/Kurtarma_Menusu_Test.desktop",
-            "/etc/skel/Desktop/Kurtarma_Menusu_Test.desktop",
-            "/etc/skel/Masaüstü/Kurtarma_Menusu_Test.desktop",
         ),
     ),
 ]
@@ -1483,6 +1763,21 @@ class InstallWorker(QThread):
             self.config.get("masaustu", "gnome"),
             self.config.get("dil", "tr"),
             ",".join(self.config.get("meles_kaldir", [])),
+            "1" if self.config.get("utc_rtc", True) else "0",
+            self.config.get("partition_mode", "auto"),
+            self.config.get("manual_root", ""),
+            "1" if self.config.get("manual_format_root", True) else "0",
+            self.config.get("manual_efi", ""),
+            "1" if self.config.get("manual_format_efi", False) else "0",
+            self.config.get("manual_home", ""),
+            "1" if self.config.get("manual_format_home", False) else "0",
+            self.config.get("manual_swap", ""),
+            self.config.get("manual_plan_spec", ""),
+            "1" if self.config.get("dual_mode") else "0",
+            self.config.get("dual_other_disk", ""),
+            "1" if self.config.get("dual_show_other", True) else "0",
+            "1" if self.config.get("dual_prioritize", True) else "0",
+            "1" if self.config.get("dual_hide_existing", False) else "0",
         ]
         if os.geteuid() != 0:
             if shutil.which("sudo") and subprocess.run(
@@ -1508,6 +1803,14 @@ class InstallWorker(QThread):
                 return
 
         self.log_line.emit(f"[MOTOR] Meles OS kurulumu başlatılıyor: {self.config['disk']}")
+        if self.config.get("dual_mode"):
+            other_disk = self.config.get("dual_other_disk") or "—"
+            self.log_line.emit(
+                f"[MOTOR] Yan yana çift sistem modu: diğer işletim sistemi diski {other_disk} korunacak "
+                f"(GRUB menüsü: {'diğer OS eklenecek' if self.config.get('dual_show_other', True) else 'yalnızca Meles OS'}, "
+                f"firmware önceliği: {'Meles OS' if self.config.get('dual_prioritize', True) else 'değiştirilmez'}, "
+                f"mevcut veri bölümleri: {'kurulan sistemden gizlenecek' if self.config.get('dual_hide_existing', False) else 'görünür kalacak'})"
+            )
         self.log_line.emit(f"[MOTOR] Canlı sistem görüntüsü: {self.config.get('live_squashfs') or 'bulunamadı'}")
         self.log_line.emit(f"[MOTOR] Kurulum motoru: {backend}")
         env = os.environ.copy()
@@ -1519,6 +1822,7 @@ class InstallWorker(QThread):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                errors="replace",
                 bufsize=1,
                 env=env,
             )
@@ -1579,9 +1883,27 @@ class InstallWorker(QThread):
                     pass
 
     def _run_simulation(self):
+        part_desc = f"GPT + EFI (512 MB) + EXT4 (Masaüstü: {self.config.get('masaustu', 'gnome')}, Sistem Türü: {self.config['sistem_turu']})"
+        if self.config.get("dual_mode"):
+            plan = self.config.get("dual_plan") or []
+            desc_bits = ", ".join(
+                f"{p.get('role', '?')} ({p.get('size_str', '?')}, {p.get('fstype', '?')})" for p in plan
+            )
+            part_desc = (
+                f"Özel Alan Kurulumu — Meles OS hedef diski {self.config['disk']}: "
+                f"{desc_bits or 'yeni EFI + kök'}; diğer disk ve mevcut veriler korunur; "
+                f"kalan boş alan bölümlenmez; mevcut veri bölümleri "
+                f"{'kurulan sistemden gizlenir' if self.config.get('dual_hide_existing', False) else 'görünür kalır'}"
+            )
+        elif self.config.get("partition_mode") == "manual":
+            planned_cnt = len(self.config.get("planned_partitions", []))
+            part_desc = (
+                f"Elle Bölümleme (Kök: {self.config.get('manual_root') or '-'}, "
+                f"Planlanan Yeni Bölüm: {planned_cnt})"
+            )
         phases = [
             (8, f"Kurulum ortamı doğrulandı (Önizleme Modu) — hedef: {self.config['disk'] or 'Test Hedefi'}"),
-            (20, f"Bölümleme planlanıyor: GPT + EFI (512 MB) + EXT4 (Masaüstü: {self.config.get('masaustu', 'gnome')}, Sistem Türü: {self.config['sistem_turu']})"),
+            (20, f"Bölümleme planlanıyor: {part_desc}"),
             (38, "Temel Meles OS sistem görüntüsü hazırlığı doğrulanıyor..."),
             (54, f"Kullanıcı hesabı yapılandırılıyor: {self.config['username']}@{self.config['hostname']}"),
             (68, f"Dil, bölge & klavye ayarlanıyor: {self.config.get('dil', 'tr')} — {self.config['timezone']} ({self.config['keymap']})"),
@@ -1619,6 +1941,7 @@ class MelesInstaller(QMainWindow):
             self.setWindowIcon(QIcon(self.logo_path))
 
         self.env = check_system_environment()
+        self.hw_profile = load_hardware_profile(self.env)
         self.desktop_env = detect_desktop_environment()
         self.live_medium_disks = set()
         self.disks = self._usable_disks()
@@ -1627,10 +1950,13 @@ class MelesInstaller(QMainWindow):
         self.install_running = False
         self.install_done = False
         self.simulation_mode = False
+        self._sim_auto_selected = False
         self.media_status = None
         self._media_ejected_devices = set()
+        self.simple_mode = True
+        self.adv_widgets = []
 
-        self.selected_desktop = "gnome"
+        self.selected_desktop = self.hw_profile.get("onerilen_masaustu", "gnome")
         self.selected_language = "tr"
         self.selected_location = "istanbul"
         self.selected_system_type = "Masaüstü"
@@ -1639,7 +1965,12 @@ class MelesInstaller(QMainWindow):
         self.language_cards = {}
         self.profile_cards = {}
         self.disk_cards = {}
+        self.planned_partitions = []
+        self._disk_meta = {}
         self.sw_checks = {}
+        self._profile_auto_sw = set()
+        self._profile_manual_sw = set()
+        self._applying_profile_sw = False
         self.meles_checks = {}
         self.sidebar_buttons = []
         self.tweak_labels = {}
@@ -1650,8 +1981,9 @@ class MelesInstaller(QMainWindow):
             self._apply_boot_stylesheet()
         else:
             self._apply_stylesheet()
-        self._select_desktop("gnome")
+        self._select_desktop(self.selected_desktop)
         self._select_system_type("Masaüstü")
+        self._apply_mode_state()
         self.show_step(0)
 
     def _init_ui(self):
@@ -1769,7 +2101,41 @@ class MelesInstaller(QMainWindow):
         title_col.addWidget(self.header_subtitle)
         hl.addLayout(title_col, 1)
 
-        tour_btn = QPushButton("🧭  Sistem Turu")
+        mode_lbl = QLabel("Kurulum Modu:")
+        mode_lbl.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 600;")
+        hl.addWidget(mode_lbl)
+
+        mode_style = (
+            "QPushButton { background: #151b24; color: #cbd5e1; border: 1px solid #334155; "
+            "border-radius: 8px; padding: 7px 16px; font-size: 12px; font-weight: 600; }"
+            "QPushButton:hover { background: #1e293b; border-color: #64748b; color: #ffffff; }"
+            "QPushButton:checked { background: #38bdf8; color: #07131d; border-color: #38bdf8; font-weight: 800; }"
+        )
+        self.mode_basit_btn = QPushButton("Basit")
+        self.mode_basit_btn.setCheckable(True)
+        self.mode_basit_btn.setChecked(True)
+        self.mode_basit_btn.setCursor(Qt.PointingHandCursor)
+        self.mode_basit_btn.setToolTip(
+            "6 adımlı sade kurulum: Hoş Geldiniz, Disk Seçimi, Kullanıcı Hesabı, "
+            "Kurulum Özeti, Kurulum ve Tamamlandı."
+        )
+        self.mode_basit_btn.setStyleSheet(mode_style)
+        self.mode_basit_btn.clicked.connect(lambda: self._on_mode_selected("basit"))
+        hl.addWidget(self.mode_basit_btn)
+
+        self.mode_uzman_btn = QPushButton("Uzman")
+        self.mode_uzman_btn.setCheckable(True)
+        self.mode_uzman_btn.setCursor(Qt.PointingHandCursor)
+        self.mode_uzman_btn.setToolTip(
+            "11 adımlı ayrıntılı kurulum: dil ve bölge, masaüstü ortamı, sistem türü, "
+            "disk bölümleme, yazılım seçimi ve özelleştirme adımları dahil tüm seçenekler."
+        )
+        self.mode_uzman_btn.setStyleSheet(mode_style)
+        self.mode_uzman_btn.clicked.connect(lambda: self._on_mode_selected("uzman"))
+        hl.addWidget(self.mode_uzman_btn)
+        hl.addSpacing(10)
+
+        tour_btn = QPushButton("Sistem Turu")
         tour_btn.setObjectName("btnGhost")
         tour_btn.setCursor(Qt.PointingHandCursor)
         tour_btn.clicked.connect(self.ac_sistem_turu)
@@ -1845,7 +2211,7 @@ class MelesInstaller(QMainWindow):
         bl.setContentsMargins(12, 6, 12, 6)
         bl.setSpacing(6)
 
-        badge = QLabel("⚡ MELES OS")
+        badge = QLabel("MELES OS")
         badge.setObjectName("bootBrandLabel")
         bl.addWidget(badge)
 
@@ -1878,9 +2244,9 @@ class MelesInstaller(QMainWindow):
             bl.addWidget(self.boot_res_cb)
 
         for label, tool in (
-            ("🌐 Ağ", "wifi"),
-            ("🔧 Sürücü", "driver"),
-            ("💾 Disk", "gparted"),
+            ("Ağ", "wifi"),
+            ("Sürücü", "driver"),
+            ("Disk", "gparted"),
             (">_ Terminal", "terminal"),
         ):
             tbtn = QPushButton(label)
@@ -1889,7 +2255,7 @@ class MelesInstaller(QMainWindow):
             tbtn.clicked.connect(lambda _=False, t=tool: self._launch_boot_tool(t))
             bl.addWidget(tbtn)
 
-        desk_btn = QPushButton("🖥 Masaüstü")
+        desk_btn = QPushButton("Masaüstü")
         desk_btn.setObjectName("bootToolBtn")
         desk_btn.setCursor(Qt.PointingHandCursor)
         desk_btn.clicked.connect(lambda: self._request_boot_exit("desktop"))
@@ -1986,19 +2352,19 @@ class MelesInstaller(QMainWindow):
 
         if ejected:
             devs = ", ".join(x.get("device", "") for x in ejected if x.get("device"))
-            lines.append(f"✔ Optik kurulum medyası çıkarıldı ({devs}).")
+            lines.append(f"Optik kurulum medyası çıkarıldı ({devs}).")
         if failed:
             devs = ", ".join(x.get("device", "") for x in failed if x.get("device"))
-            lines.append(f"⚠ Optik kurulum medyası otomatik çıkarılamadı ({devs}).")
+            lines.append(f"Optik kurulum medyası otomatik çıkarılamadı ({devs}).")
         if usb_present:
             lines.append(
-                "⚠ Canlı USB bellek hâlâ takılı. Yeniden başlatmadan önce USB belleği "
+                "Canlı USB bellek hâlâ takılı. Yeniden başlatmadan önce USB belleği "
                 "fiziksel olarak çıkarın."
             )
         if other_media:
             devs = ", ".join(m.get("device", "") for m in other_media if m.get("device"))
             lines.append(
-                f"⚠ Canlı kurulum medyası ({devs}) otomatik çıkarılamıyor. Yeniden başlatmadan "
+                f"Canlı kurulum medyası ({devs}) otomatik çıkarılamıyor. Yeniden başlatmadan "
                 "önce medyayı çıkarın veya önyükleme sırasını kurulu diske verin."
             )
 
@@ -2092,10 +2458,19 @@ class MelesInstaller(QMainWindow):
         self.media_status = status
         return status
 
+    def _is_toram_boot(self) -> bool:
+        try:
+            cmdline = Path("/proc/cmdline").read_text(encoding="ascii", errors="ignore")
+            return "toram" in cmdline.split()
+        except OSError:
+            return False
+
     def _confirm_restart_or_shutdown(self, action: str, title: str, prompt: str) -> bool:
         media_status = None
         if self.install_done and not getattr(self, "simulation_mode", False):
-            media_status = self._prepare_media_for_reboot(auto_eject=True)
+            # Canlı SquashFS RAM'e kopyalanmadıysa (toram yoksa) onay öncesi
+            # ISO'yu çıkarmak I/O hatası ve siyah ekrana yol açar.
+            media_status = self._prepare_media_for_reboot(auto_eject=self._is_toram_boot())
             if media_status.get("guidance"):
                 prompt = prompt.rstrip() + "\n\n" + media_status["guidance"]
             if action == "shutdown" and media_status.get("vm"):
@@ -2148,42 +2523,60 @@ class MelesInstaller(QMainWindow):
             return
         self._perform_boot_exit(action)
 
+    def _execute_power_action(self, action: str) -> bool:
+        """Canlı veya kurulu oturumda takılmadan yeniden başlatma/kapatma yapar."""
+        try:
+            subprocess.run(["sync"], timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+        if action == "reboot":
+            cmds = [
+                ["systemctl", "reboot", "--ignore-inhibitors"],
+                ["sudo", "-n", "/usr/bin/systemctl", "reboot", "--ignore-inhibitors"],
+                ["systemctl", "reboot"],
+                ["sudo", "-n", "/usr/bin/systemctl", "reboot"],
+                ["reboot"],
+                ["sudo", "-n", "reboot"],
+            ]
+        else:
+            cmds = [
+                ["systemctl", "poweroff", "--ignore-inhibitors"],
+                ["sudo", "-n", "/usr/bin/systemctl", "poweroff", "--ignore-inhibitors"],
+                ["systemctl", "poweroff"],
+                ["sudo", "-n", "/usr/bin/systemctl", "poweroff"],
+                ["poweroff"],
+                ["sudo", "-n", "poweroff"],
+            ]
+        for cmd in cmds:
+            if not shutil.which(cmd[0]):
+                continue
+            try:
+                res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
+                if res.returncode == 0:
+                    app = QApplication.instance()
+                    if app is not None:
+                        app.quit()
+                    return True
+            except subprocess.TimeoutExpired:
+                return True
+            except OSError:
+                continue
+        return False
+
     def _perform_boot_exit(self, action: str, media_status=None):
         if self.boot_mode:
-            if (
-                action in ("reboot", "shutdown")
-                and self.install_done
-                and not getattr(self, "simulation_mode", False)
-            ):
-                # Best effort: the kiosk session script also retries ejection
-                # before a reboot, but doing it here makes sure the ISO/DVD is
-                # already detached before the UI exits.
-                try:
-                    self._prepare_media_for_reboot(auto_eject=True)
-                except Exception:
-                    pass
             try:
                 ACTION_FILE.write_text(f"{action}\n", encoding="ascii")
                 self.close()
+                app = QApplication.instance()
+                if app is not None:
+                    app.quit()
                 return
             except OSError:
                 pass
-        if action == "reboot":
-            for cmd in (["systemctl", "reboot"], ["reboot"]):
-                if shutil.which(cmd[0]):
-                    try:
-                        subprocess.Popen(cmd)
-                        return
-                    except OSError:
-                        pass
-        elif action == "shutdown":
-            for cmd in (["systemctl", "poweroff"], ["poweroff"]):
-                if shutil.which(cmd[0]):
-                    try:
-                        subprocess.Popen(cmd)
-                        return
-                    except OSError:
-                        pass
+        if action in ("reboot", "shutdown"):
+            if self._execute_power_action(action):
+                return
         self.close()
 
     # --------------------------------------------------------------------------
@@ -2228,7 +2621,7 @@ class MelesInstaller(QMainWindow):
         htxt.addWidget(hd)
         if self.boot_mode:
             boot_btns = QHBoxLayout()
-            try_btn = QPushButton("🖥  Kurmadan Canlı Masaüstünü Dene")
+            try_btn = QPushButton("Kurmadan Canlı Masaüstünü Dene")
             try_btn.setObjectName("btnGhost")
             try_btn.setCursor(Qt.PointingHandCursor)
             try_btn.clicked.connect(lambda: self._request_boot_exit("desktop"))
@@ -2237,6 +2630,94 @@ class MelesInstaller(QMainWindow):
             htxt.addLayout(boot_btns)
         hl.addLayout(htxt, 1)
         layout.addWidget(hero)
+
+        # Donanım Denetimi (açılış öncesi profil ve otomatik uyum bilgisi)
+        hw = self.hw_profile
+        hw_card = QFrame()
+        hw_card.setObjectName("cardBox")
+        hwl = QVBoxLayout(hw_card)
+        hwl.setContentsMargins(20, 16, 20, 16)
+        hwl.setSpacing(6)
+        hwt = QLabel("Donanım Denetimi ve Otomatik Uyum")
+        hwt.setObjectName("sectionTitle")
+        hw_desc_lbl = QLabel(
+            f"Profil: {hw.get('profil_adi', 'Dengeli')}  •  "
+            f"{self.env.get('ram_gb', 0):.1f} GB RAM  •  {self.env.get('cpu_count', 1)} çekirdek"
+            + (f"  •  {hw.get('disk_gb')} GB disk" if hw.get("disk_gb") else "")
+        )
+        hw_desc_lbl.setObjectName("boldText")
+        hw_desc_lbl.setWordWrap(True)
+        desk_id = hw.get("onerilen_masaustu", self.selected_desktop)
+        desk_title = next((d["title"] for d in DESKTOP_CHOICES if d["id"] == desk_id), desk_id)
+        hw_rec_lbl = QLabel(
+            f"Önerilen masaüstü: {desk_title}. "
+            + (
+                "Düşük kaynak algılandı; sistem otomatik olarak hafif moda uyarlanır "
+                "(animasyonlar kapalı, zram/earlyoom etkin, arka plan dizinleme devre dışı)."
+                if hw.get("profil") == "dusuk"
+                else "Kaynaklar yeterli; GNOME animasyonları kapalı Meles Titanium profili önerilir."
+            )
+        )
+        hw_rec_lbl.setObjectName("mutedText")
+        hw_rec_lbl.setWordWrap(True)
+        hw_reason_lbl = QLabel(f"Gerekçe: {hw.get('gerekce', '')}")
+        hw_reason_lbl.setObjectName("mutedText")
+        hw_reason_lbl.setWordWrap(True)
+        hwl.addWidget(hwt)
+        hwl.addWidget(hw_desc_lbl)
+        hwl.addWidget(hw_rec_lbl)
+        hwl.addWidget(hw_reason_lbl)
+        layout.addWidget(hw_card)
+
+        # Basit Mod hızlı tercihleri (Uzman modunda gizlenir)
+        self.simple_prefs_card = QFrame()
+        self.simple_prefs_card.setObjectName("cardBox")
+        spl = QVBoxLayout(self.simple_prefs_card)
+        spl.setContentsMargins(20, 16, 20, 16)
+        spl.setSpacing(10)
+        spt = QLabel("Hızlı Tercihler (Basit Mod)")
+        spt.setObjectName("sectionTitle")
+        spl.addWidget(spt)
+        spnote = QLabel(
+            "Basit modda yalnızca dil, masaüstü, hedef disk ve kullanıcı hesabı sorulur. "
+            "Sistem türü, yazılımlar ve ince ayarlar önerilen değerlerle otomatik ayarlanır. "
+            "Tüm ayrıntılar için sağ üstteki 'Uzman' seçeneğine geçebilirsiniz."
+        )
+        spnote.setObjectName("mutedText")
+        spnote.setWordWrap(True)
+        spl.addWidget(spnote)
+        spgrid = QGridLayout()
+        spgrid.setSpacing(10)
+        spgrid.addWidget(QLabel("Sistem Dili:"), 0, 0)
+        self.simple_lang_cb = QComboBox()
+        for lang in LANGUAGE_CHOICES:
+            self.simple_lang_cb.addItem(f"{lang['label']} ({lang['badge']})", lang["id"])
+        li = self.simple_lang_cb.findData(self.selected_language)
+        if li >= 0:
+            self.simple_lang_cb.blockSignals(True)
+            self.simple_lang_cb.setCurrentIndex(li)
+            self.simple_lang_cb.blockSignals(False)
+        self.simple_lang_cb.currentIndexChanged.connect(
+            lambda idx: self._select_language(self.simple_lang_cb.itemData(idx))
+        )
+        spgrid.addWidget(self.simple_lang_cb, 0, 1)
+        spgrid.addWidget(QLabel("Masaüstü Ortamı:"), 1, 0)
+        self.simple_desk_cb = QComboBox()
+        for desk in DESKTOP_CHOICES:
+            suffix = " (Önerilen)" if desk["id"] == desk_id else ""
+            self.simple_desk_cb.addItem(f"{desk['title']}{suffix}", desk["id"])
+        di = self.simple_desk_cb.findData(self.selected_desktop)
+        if di >= 0:
+            self.simple_desk_cb.blockSignals(True)
+            self.simple_desk_cb.setCurrentIndex(di)
+            self.simple_desk_cb.blockSignals(False)
+        self.simple_desk_cb.currentIndexChanged.connect(
+            lambda idx: self._select_desktop(self.simple_desk_cb.itemData(idx))
+        )
+        spgrid.addWidget(self.simple_desk_cb, 1, 1)
+        spgrid.setColumnStretch(1, 1)
+        spl.addLayout(spgrid)
+        layout.addWidget(self.simple_prefs_card)
 
         # Otomatik Sistem Kontrolleri
         checks_card = QFrame()
@@ -2264,7 +2745,7 @@ class MelesInstaller(QMainWindow):
             pill.setObjectName("miniCard")
             pl = QHBoxLayout(pill)
             pl.setContentsMargins(12, 8, 12, 8)
-            dot = QLabel("✓" if ok else "!")
+            dot = QLabel("Tamam" if ok else "!")
             dot.setStyleSheet(f"color: {'#d4d4d4' if ok else '#8a8a8a'}; font-weight: 800;")
             k = QLabel(lbl)
             k.setObjectName("boldText")
@@ -2364,7 +2845,22 @@ class MelesInstaller(QMainWindow):
             if loc["timezone"] not in seen_tz:
                 seen_tz.append(loc["timezone"])
                 self.timezone_cb.addItem(loc["timezone"])
+        for extra_tz in ("UTC", "Etc/UTC"):
+            if extra_tz not in seen_tz:
+                seen_tz.append(extra_tz)
+                self.timezone_cb.addItem(extra_tz)
         info_col.addWidget(self.timezone_cb)
+
+        self.utc_clock_lbl = QLabel()
+        self.utc_clock_lbl.setObjectName("mutedText")
+        info_col.addWidget(self.utc_clock_lbl)
+
+        self.utc_rtc_cb = QCheckBox("Donanım saatini (RTC) UTC olarak ayarla")
+        self.utc_rtc_cb.setChecked(True)
+        self.utc_rtc_cb.setToolTip(
+            "Linux varsayılanıdır. Windows ile çift önyükleme (dual-boot) kullanıyorsanız kapatabilirsiniz."
+        )
+        info_col.addWidget(self.utc_rtc_cb)
 
         km_lbl = QLabel("Klavye Düzeni")
         km_lbl.setObjectName("mutedText")
@@ -2387,7 +2883,13 @@ class MelesInstaller(QMainWindow):
 
         self.timezone_cb.currentTextChanged.connect(self._on_timezone_changed)
         self.keymap_cb.currentTextChanged.connect(self._update_location_labels)
+        self.utc_rtc_cb.toggled.connect(self._update_location_labels)
         layout.addStretch(1)
+
+        self._utc_timer = QTimer(self)
+        self._utc_timer.timeout.connect(self._update_utc_clock)
+        self._utc_timer.start(1000)
+        self._update_utc_clock()
 
         self._select_language("tr")
         self._select_location("istanbul")
@@ -2399,6 +2901,12 @@ class MelesInstaller(QMainWindow):
             card.setProperty("selected", cid == lang["id"])
             card.style().unpolish(card)
             card.style().polish(card)
+        if hasattr(self, "simple_lang_cb"):
+            idx = self.simple_lang_cb.findData(lang["id"])
+            if idx >= 0 and idx != self.simple_lang_cb.currentIndex():
+                self.simple_lang_cb.blockSignals(True)
+                self.simple_lang_cb.setCurrentIndex(idx)
+                self.simple_lang_cb.blockSignals(False)
 
     def _select_location(self, loc_id: str):
         loc = next((l for l in LOCATIONS if l["id"] == loc_id), LOCATIONS[0])
@@ -2424,7 +2932,15 @@ class MelesInstaller(QMainWindow):
             self.keymap_cb.blockSignals(False)
         self._update_location_labels()
 
+    def _update_utc_clock(self):
+        if hasattr(self, "utc_clock_lbl"):
+            utc_str = QDateTime.currentDateTimeUtc().toString("yyyy-MM-dd HH:mm:ss")
+            self.utc_clock_lbl.setText(f"UTC Saati: {utc_str} UTC")
+
     def _on_timezone_changed(self, tz: str):
+        if tz in ("UTC", "Etc/UTC"):
+            self._update_location_labels()
+            return
         for loc in LOCATIONS:
             if loc["timezone"] == tz:
                 self._select_location(loc["id"])
@@ -2437,13 +2953,30 @@ class MelesInstaller(QMainWindow):
         loc = next((l for l in LOCATIONS if l["id"] == self.selected_location), LOCATIONS[0])
         tz = self.timezone_cb.currentText() if hasattr(self, "timezone_cb") else loc["timezone"]
         km = self.keymap_cb.currentText() if hasattr(self, "keymap_cb") else loc["keymap"]
-        self.loc_summary_lbl.setText(f"{loc['city']}, {loc['country']}")
-        self.loc_detail_lbl.setText(f"Saat dilimi: {tz}\nKlavye düzeni: {km}")
+        rtc_mode = "UTC" if (hasattr(self, "utc_rtc_cb") and self.utc_rtc_cb.isChecked()) else "Yerel"
+        if tz in ("UTC", "Etc/UTC"):
+            self.loc_summary_lbl.setText("Evrensel Saat (UTC)")
+        else:
+            self.loc_summary_lbl.setText(f"{loc['city']}, {loc['country']}")
+        self.loc_detail_lbl.setText(f"Saat dilimi: {tz} (RTC: {rtc_mode})\nKlavye düzeni: {km}")
+
+    def _find_desktop_preview(self, did: str) -> str:
+        here = Path(__file__).resolve().parent
+        for base in (
+            Path("/usr/local/share/meles_kurulum/previews"),
+            here / "previews",
+            here / "meles_kurulum_previews",
+            Path.cwd() / "meles_kurulum_previews",
+        ):
+            p = base / f"{did}.png"
+            if p.is_file():
+                return str(p)
+        return ""
 
     def build_masaustu(self, layout):
         self.step_meta["masaustu"] = (
             "Masaüstü Ortamını Seçin",
-            "Kurulacak masaüstü ortamını seçin (varsayılan: GNOME)",
+            "Kurulacak masaüstü ortamını önizlemelere bakarak seçin (varsayılan: GNOME)",
         )
 
         grid = QGridLayout()
@@ -2452,8 +2985,25 @@ class MelesInstaller(QMainWindow):
             card = SelectableCard()
             card.setObjectName("selectCard")
             cl = QVBoxLayout(card)
-            cl.setContentsMargins(16, 14, 16, 14)
+            cl.setContentsMargins(14, 12, 14, 12)
             cl.setSpacing(8)
+
+            prev_lbl = QLabel()
+            prev_lbl.setAlignment(Qt.AlignCenter)
+            prev_lbl.setStyleSheet(
+                "background-color: #05070d; border: 1px solid #262f40; border-radius: 8px;"
+            )
+            prev_path = self._find_desktop_preview(desk["id"])
+            if prev_path:
+                pm = QPixmap(prev_path)
+                if not pm.isNull():
+                    prev_lbl.setPixmap(
+                        pm.scaled(320, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                    )
+            else:
+                prev_lbl.setText(desk["title"])
+                prev_lbl.setMinimumHeight(110)
+            cl.addWidget(prev_lbl)
 
             top = QHBoxLayout()
             name_lbl = QLabel(desk["label"])
@@ -2492,22 +3042,39 @@ class MelesInstaller(QMainWindow):
 
         self.desktop_detail_card = QFrame()
         self.desktop_detail_card.setObjectName("cardBox")
-        ddl = QVBoxLayout(self.desktop_detail_card)
-        ddl.setContentsMargins(20, 16, 20, 16)
-        ddl.setSpacing(6)
+        ddl = QHBoxLayout(self.desktop_detail_card)
+        ddl.setContentsMargins(18, 14, 18, 14)
+        ddl.setSpacing(16)
+        self.desktop_detail_preview = QLabel()
+        self.desktop_detail_preview.setFixedSize(320, 180)
+        self.desktop_detail_preview.setAlignment(Qt.AlignCenter)
+        self.desktop_detail_preview.setStyleSheet(
+            "background-color: #05070d; border: 1px solid #334155; border-radius: 10px;"
+        )
+        ddl.addWidget(self.desktop_detail_preview, 0, Qt.AlignVCenter)
+        text_col = QVBoxLayout()
+        text_col.setSpacing(6)
         self.desktop_detail_title = QLabel()
         self.desktop_detail_title.setObjectName("sectionTitle")
         self.desktop_detail_body = QLabel()
         self.desktop_detail_body.setObjectName("mutedText")
         self.desktop_detail_body.setWordWrap(True)
-        ddl.addWidget(self.desktop_detail_title)
-        ddl.addWidget(self.desktop_detail_body)
+        text_col.addWidget(self.desktop_detail_title)
+        text_col.addWidget(self.desktop_detail_body)
+        text_col.addStretch(1)
+        ddl.addLayout(text_col, 1)
         layout.addWidget(self.desktop_detail_card)
         layout.addStretch(1)
 
     def _select_desktop(self, did: str):
         desk = next((d for d in DESKTOP_CHOICES if d["id"] == did), DESKTOP_CHOICES[0])
         self.selected_desktop = desk["id"]
+        if hasattr(self, "simple_desk_cb"):
+            idx = self.simple_desk_cb.findData(desk["id"])
+            if idx >= 0 and idx != self.simple_desk_cb.currentIndex():
+                self.simple_desk_cb.blockSignals(True)
+                self.simple_desk_cb.setCurrentIndex(idx)
+                self.simple_desk_cb.blockSignals(False)
         for card_id, card in self.desktop_cards.items():
             card.setProperty("selected", card_id == desk["id"])
             card.style().unpolish(card)
@@ -2515,6 +3082,18 @@ class MelesInstaller(QMainWindow):
         if hasattr(self, "desktop_detail_title"):
             self.desktop_detail_title.setText(f"{desk['title']} — Dahil Edilen Bileşenler")
             self.desktop_detail_body.setText("\n".join(f"•  {item}" for item in desk["features"]))
+        if hasattr(self, "desktop_detail_preview"):
+            prev_path = self._find_desktop_preview(desk["id"])
+            if prev_path:
+                pm = QPixmap(prev_path)
+                if not pm.isNull():
+                    self.desktop_detail_preview.setPixmap(
+                        pm.scaled(316, 176, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                    )
+                    self.desktop_detail_preview.setVisible(True)
+                    return
+            self.desktop_detail_preview.clear()
+            self.desktop_detail_preview.setVisible(False)
 
     def _selected_desktop_label(self) -> str:
         desk = next((d for d in DESKTOP_CHOICES if d["id"] == self.selected_desktop), DESKTOP_CHOICES[0])
@@ -2557,7 +3136,7 @@ class MelesInstaller(QMainWindow):
             desc.setWordWrap(True)
             cl.addWidget(desc)
 
-            req = QLabel(f"💾 Disk: {prof['disk_req']}   •   🧠 RAM: {prof['ram_req']}")
+            req = QLabel(f"Disk: {prof['disk_req']}   •   RAM: {prof['ram_req']}")
             req.setObjectName("reqText")
             cl.addWidget(req)
 
@@ -2593,8 +3172,9 @@ class MelesInstaller(QMainWindow):
             self.profile_detail_title.setText(f"{prof['icon']}  {prof['id']} Profili — Dahil Edilen Bileşenler")
             self.profile_detail_body.setText("\n".join(f"•  {item}" for item in prof["includes"]))
 
-        # Profil seçimi opsiyonel uygulamaları otomatik işaretlemez.
-        # Kullanıcı yalnızca Ek Yazılım adımında açıkça seçtiği paketleri kurar.
+        # Profil ile ilişkili ek yazılımları otomatik işaretle (ör. Siber
+        # Güvenlik profili güvenlik araçlarını seçer); kullanıcı seçimleri korunur.
+        self._apply_profile_software(pid)
 
     def build_disk(self, layout):
         self.step_meta["disk"] = (
@@ -2623,6 +3203,37 @@ class MelesInstaller(QMainWindow):
         layout.addWidget(self.live_disk_note)
         self._refresh_disk_cards()
 
+        # Görsel disk kapasite çubuğu: mevcut bölümler / Meles OS için ayrılan /
+        # boş alan oranlarını tek bakışta gösterir.
+        cap_card = QFrame()
+        cap_card.setObjectName("cardBox")
+        capl = QVBoxLayout(cap_card)
+        capl.setContentsMargins(18, 14, 18, 14)
+        capl.setSpacing(8)
+        cap_hdr = QHBoxLayout()
+        cap_title = QLabel("Seçili Disk Kapasitesi — Ayrılan ve Boş Alan")
+        cap_title.setObjectName("sectionTitle")
+        self.capacity_total_lbl = QLabel("")
+        self.capacity_total_lbl.setObjectName("mutedText")
+        self.capacity_total_lbl.setWordWrap(True)
+        cap_hdr.addWidget(cap_title)
+        cap_hdr.addStretch(1)
+        cap_hdr.addWidget(self.capacity_total_lbl)
+        capl.addLayout(cap_hdr)
+        self.capacity_bar = DiskCapacityBar()
+        capl.addWidget(self.capacity_bar)
+        self.capacity_legend_lbl = QLabel("")
+        self.capacity_legend_lbl.setTextFormat(Qt.RichText)
+        self.capacity_legend_lbl.setWordWrap(True)
+        self.capacity_legend_lbl.setStyleSheet("font-size: 12px;")
+        capl.addWidget(self.capacity_legend_lbl)
+        self.capacity_plan_lbl = QLabel("")
+        self.capacity_plan_lbl.setObjectName("mutedText")
+        self.capacity_plan_lbl.setWordWrap(True)
+        self.capacity_plan_lbl.setStyleSheet("font-size: 12px;")
+        capl.addWidget(self.capacity_plan_lbl)
+        layout.addWidget(cap_card)
+
         mode_card = QFrame()
         mode_card.setObjectName("cardBox")
         ml = QVBoxLayout(mode_card)
@@ -2630,29 +3241,262 @@ class MelesInstaller(QMainWindow):
         ml.setSpacing(8)
         ml.addWidget(QLabel("Bölümleme Stratejisi:"))
         self.partition_mode_cb = QComboBox()
-        self.partition_mode_cb.addItems([
+        self.partition_mode_cb.addItem(
             "Tüm Diski Sil ve Meles OS Kur (GPT + UEFI/BIOS Hibrit — Önerilen)",
-            "Sadece Masaüstü Test / Simülasyon Modunda Doğrula (Diske Dokunma)",
-        ])
-        if self.boot_mode:
-            # Boot menüsünden açılan kurulum her zaman gerçek kurulumdur;
-            # test/simülasyon seçeneği burada sunulmaz.
-            self.partition_mode_cb.removeItem(1)
-        elif not self.env["live_squashfs"]:
-            self.partition_mode_cb.setCurrentIndex(1)
-            self.partition_mode_cb.setItemText(
-                1,
-                "Sadece Masaüstü Test / Simülasyon Modunda Doğrula (Canlı ISO bulunamadı — Diske Dokunma)",
-            )
+            "auto",
+        )
+        self.partition_mode_cb.addItem(
+            "Özel Alan / Yan Yana Kurulum — Mevcut Veriyi Koru, Kalan Alanı Gizle (ör. 1 TB diskte 100 GB OS)",
+            "dual",
+        )
+        self.partition_mode_cb.addItem(
+            "Elle Disk Bölümleme (Mevcut Bölümleri Seç / Düzenle)",
+            "manual",
+        )
+        if not self.boot_mode:
+            sim_label = "Sadece Masaüstü Test / Simülasyon Modunda Doğrula (Diske Dokunma)"
+            if not self.env["live_squashfs"]:
+                sim_label = "Sadece Masaüstü Test / Simülasyon Modunda Doğrula (Canlı ISO bulunamadı — Diske Dokunma)"
+            self.partition_mode_cb.addItem(sim_label, "sim")
+            if not self.env["live_squashfs"]:
+                sim_idx = self.partition_mode_cb.findData("sim")
+                if sim_idx >= 0:
+                    self.partition_mode_cb.setCurrentIndex(sim_idx)
+                    self._sim_auto_selected = True
+        self.partition_mode_cb.currentIndexChanged.connect(self._on_partition_mode_changed)
         ml.addWidget(self.partition_mode_cb)
+        self.adv_widgets.append(mode_card)
         layout.addWidget(mode_card)
+
+        # Elle Disk Bölümleme Paneli
+        self.manual_part_panel = QFrame()
+        self.manual_part_panel.setObjectName("cardBox")
+        mpl = QVBoxLayout(self.manual_part_panel)
+        mpl.setContentsMargins(18, 14, 18, 14)
+        mpl.setSpacing(10)
+
+        mp_hdr = QHBoxLayout()
+        mp_title = QLabel("Elle Bölümleme — Disk ve Bağlama Noktaları")
+        mp_title.setObjectName("sectionTitle")
+        mp_hdr.addWidget(mp_title)
+        mp_hdr.addStretch(1)
+
+        mp_refresh_btn = QPushButton("↻  Bölümleri Yenile")
+        mp_refresh_btn.setObjectName("btnGhost")
+        mp_refresh_btn.setCursor(Qt.PointingHandCursor)
+        mp_refresh_btn.clicked.connect(self._refresh_manual_partitions)
+        mp_hdr.addWidget(mp_refresh_btn)
+
+        mp_gparted_btn = QPushButton("GParted'ı Aç")
+        mp_gparted_btn.setObjectName("btnGhost")
+        mp_gparted_btn.setCursor(Qt.PointingHandCursor)
+        mp_gparted_btn.clicked.connect(self._open_gparted)
+        mp_hdr.addWidget(mp_gparted_btn)
+        mpl.addLayout(mp_hdr)
+
+        disk_sel_row = QHBoxLayout()
+        disk_sel_row.setSpacing(8)
+        disk_sel_row.addWidget(QLabel("Hedef Disk:"))
+        self.manual_disk_cb = QComboBox()
+        self.manual_disk_cb.currentIndexChanged.connect(self._on_manual_disk_changed)
+        disk_sel_row.addWidget(self.manual_disk_cb, 1)
+        mpl.addLayout(disk_sel_row)
+
+        self.manual_part_list_lbl = QLabel("")
+        self.manual_part_list_lbl.setObjectName("mutedText")
+        self.manual_part_list_lbl.setWordWrap(True)
+        self.manual_part_list_lbl.setStyleSheet("font-family: monospace; font-size: 11px;")
+        mpl.addWidget(self.manual_part_list_lbl)
+
+        # Boş Alandan Yeni Bölüm Ayırma Kutusu
+        alloc_box = QFrame()
+        alloc_box.setObjectName("cardBox")
+        al = QVBoxLayout(alloc_box)
+        al.setContentsMargins(12, 10, 12, 10)
+        al.setSpacing(8)
+        al_title = QLabel("Boş Alandan Yeni Bölüm Ayır (Mevcut Sistemleri Koru)")
+        al_title.setStyleSheet("font-weight: 600;")
+        al.addWidget(al_title)
+
+        al_grid = QGridLayout()
+        al_grid.setSpacing(8)
+
+        al_grid.addWidget(QLabel("Boş Alan:"), 0, 0)
+        self.free_region_cb = QComboBox()
+        self.free_region_cb.currentIndexChanged.connect(self._on_free_region_changed)
+        al_grid.addWidget(self.free_region_cb, 0, 1, 1, 2)
+
+        al_grid.addWidget(QLabel("Ayırılacak Boyut (GB):"), 1, 0)
+        size_row = QHBoxLayout()
+        size_row.setSpacing(6)
+        self.new_part_size_spin = QDoubleSpinBox()
+        self.new_part_size_spin.setDecimals(1)
+        self.new_part_size_spin.setMinimum(0.5)
+        self.new_part_size_spin.setMaximum(100000.0)
+        self.new_part_size_spin.setSingleStep(10.0)
+        self.new_part_size_spin.setSuffix(" GB")
+        size_row.addWidget(self.new_part_size_spin, 1)
+        self.new_part_full_btn = QPushButton("Tamamını Seç")
+        self.new_part_full_btn.setObjectName("btnGhost")
+        self.new_part_full_btn.setCursor(Qt.PointingHandCursor)
+        self.new_part_full_btn.clicked.connect(self._set_max_free_size)
+        size_row.addWidget(self.new_part_full_btn)
+        al_grid.addLayout(size_row, 1, 1)
+
+        self.new_part_role_cb = QComboBox()
+        self.new_part_role_cb.addItem("Kök Bölümü (/) — ext4", ("root", "ext4"))
+        self.new_part_role_cb.addItem("Ev Bölümü (/home) — ext4", ("home", "ext4"))
+        self.new_part_role_cb.addItem("EFI Bölümü (/boot/efi) — FAT32", ("efi", "fat32"))
+        self.new_part_role_cb.addItem("BIOS Önyükleme Bölümü (GRUB, 2 MB)", ("bios_grub", "bios_grub"))
+        self.new_part_role_cb.addItem("Takas Alanı (swap)", ("swap", "linux-swap"))
+        al_grid.addWidget(self.new_part_role_cb, 1, 2)
+
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(8)
+        self.add_part_btn = QPushButton("＋  Boş Alandan Ayır")
+        self.add_part_btn.setObjectName("btnPrimary")
+        self.add_part_btn.setCursor(Qt.PointingHandCursor)
+        self.add_part_btn.clicked.connect(self._add_planned_partition)
+        btn_row.addWidget(self.add_part_btn)
+
+        self.clear_planned_btn = QPushButton("Planlananları Sıfırla")
+        self.clear_planned_btn.setObjectName("btnGhost")
+        self.clear_planned_btn.setCursor(Qt.PointingHandCursor)
+        self.clear_planned_btn.clicked.connect(self._clear_planned_partitions)
+        btn_row.addWidget(self.clear_planned_btn)
+        btn_row.addStretch(1)
+        al_grid.addLayout(btn_row, 2, 1, 1, 2)
+
+        al_grid.setColumnStretch(1, 1)
+        al.addLayout(al_grid)
+        mpl.addWidget(alloc_box)
+
+        mp_grid = QGridLayout()
+        mp_grid.setSpacing(8)
+
+        mp_grid.addWidget(QLabel("Kök Bölümü (/) — Zorunlu:"), 0, 0)
+        self.manual_root_cb = QComboBox()
+        self.manual_format_root_cb = QCheckBox("ext4 olarak biçimlendir")
+        self.manual_format_root_cb.setChecked(True)
+        mp_grid.addWidget(self.manual_root_cb, 0, 1)
+        mp_grid.addWidget(self.manual_format_root_cb, 0, 2)
+
+        mp_grid.addWidget(QLabel("EFI Bölümü (/boot/efi):"), 1, 0)
+        self.manual_efi_cb = QComboBox()
+        self.manual_format_efi_cb = QCheckBox("FAT32 olarak biçimlendir")
+        self.manual_format_efi_cb.setChecked(False)
+        mp_grid.addWidget(self.manual_efi_cb, 1, 1)
+        mp_grid.addWidget(self.manual_format_efi_cb, 1, 2)
+
+        mp_grid.addWidget(QLabel("Ev Bölümü (/home — İsteğe bağlı):"), 2, 0)
+        self.manual_home_cb = QComboBox()
+        self.manual_format_home_cb = QCheckBox("ext4 olarak biçimlendir")
+        self.manual_format_home_cb.setChecked(False)
+        mp_grid.addWidget(self.manual_home_cb, 2, 1)
+        mp_grid.addWidget(self.manual_format_home_cb, 2, 2)
+
+        mp_grid.addWidget(QLabel("Takas Alanı (swap — İsteğe bağlı):"), 3, 0)
+        self.manual_swap_cb = QComboBox()
+        mp_grid.addWidget(self.manual_swap_cb, 3, 1)
+        mp_grid.setColumnStretch(1, 1)
+        mpl.addLayout(mp_grid)
+
+        layout.addWidget(self.manual_part_panel)
+
+        # Yan Yana Çift Sistem (İkinci M.2 / Ayrı Disk) Sihirbazı
+        self.dual_part_panel = QFrame()
+        self.dual_part_panel.setObjectName("cardBox")
+        dpl = QVBoxLayout(self.dual_part_panel)
+        dpl.setContentsMargins(18, 14, 18, 14)
+        dpl.setSpacing(10)
+        dp_title = QLabel("Özel Alan Kurulumu — Mevcut Veriyi Koru, Yalnızca Ayrılan Alanı Kullan")
+        dp_title.setObjectName("sectionTitle")
+        dp_title.setWordWrap(True)
+        dpl.addWidget(dp_title)
+        dp_intro = QLabel(
+            "Bu özel mod mevcut veri bölümlerinize ve diğer disklere dokunmadan, seçili diskteki boş alandan "
+            "Meles OS için yalnızca istediğiniz boyutta (ör. 100 GB) yeni bir EFI + kök bölümü ayırır. "
+            "Mevcut bölümler ve veriler korunur; kalan boş alan bölümlenmez, biçimlendirilmez ve kurulan sistemde bağlanmaz. "
+            "İsterseniz mevcut veri bölümleri de kurulan sistemden gizlenir (veriler silinmez; canlı medya veya başka bir sistemden erişilebilir)."
+        )
+        dp_intro.setObjectName("mutedText")
+        dp_intro.setWordWrap(True)
+        dp_intro.setStyleSheet("font-size: 12px;")
+        dpl.addWidget(dp_intro)
+
+        dp_grid = QGridLayout()
+        dp_grid.setSpacing(8)
+        dp_grid.addWidget(QLabel("Meles OS Hedef Diski:"), 0, 0)
+        self.dual_target_lbl = QLabel("—")
+        self.dual_target_lbl.setWordWrap(True)
+        self.dual_target_lbl.setStyleSheet("font-weight: 600;")
+        dp_grid.addWidget(self.dual_target_lbl, 0, 1, 1, 2)
+
+        dp_grid.addWidget(QLabel("Diğer İşletim Sistemi Diski (Dokunulmayacak):"), 1, 0)
+        self.dual_other_cb = QComboBox()
+        self.dual_other_cb.currentIndexChanged.connect(self._on_dual_option_changed)
+        dp_grid.addWidget(self.dual_other_cb, 1, 1, 1, 2)
+
+        dp_grid.addWidget(QLabel("Meles OS İçin Ayrılacak Alan (GB):"), 2, 0)
+        dp_size_row = QHBoxLayout()
+        dp_size_row.setSpacing(6)
+        self.dual_size_spin = QDoubleSpinBox()
+        self.dual_size_spin.setDecimals(1)
+        self.dual_size_spin.setMinimum(8.6)
+        self.dual_size_spin.setMaximum(100000.0)
+        self.dual_size_spin.setSingleStep(10.0)
+        self.dual_size_spin.setSuffix(" GB")
+        self.dual_size_spin.valueChanged.connect(self._on_dual_size_changed)
+        dp_size_row.addWidget(self.dual_size_spin, 1)
+        self.dual_full_btn = QPushButton("Tüm Boş Alanı Kullan")
+        self.dual_full_btn.setObjectName("btnGhost")
+        self.dual_full_btn.setCursor(Qt.PointingHandCursor)
+        self.dual_full_btn.clicked.connect(self._dual_use_max_size)
+        dp_size_row.addWidget(self.dual_full_btn)
+        dp_grid.addLayout(dp_size_row, 2, 1, 1, 2)
+        dp_grid.setColumnStretch(1, 1)
+        dpl.addLayout(dp_grid)
+
+        self.dual_show_other_cb = QCheckBox(
+            "Diğer işletim sistemini GRUB açılış menüsüne ekle (Windows/Linux zincirleme yükleme)"
+        )
+        self.dual_show_other_cb.setChecked(True)
+        self.dual_show_other_cb.stateChanged.connect(self._on_dual_option_changed)
+        dpl.addWidget(self.dual_show_other_cb)
+
+        self.dual_priority_cb = QCheckBox(
+            "Meles OS'u firmware (UEFI) başlatma sırasının başına al — açılışta Meles GRUB menüsü görünür"
+        )
+        self.dual_priority_cb.setChecked(True)
+        self.dual_priority_cb.stateChanged.connect(self._on_dual_option_changed)
+        dpl.addWidget(self.dual_priority_cb)
+
+        self.dual_hide_cb = QCheckBox(
+            "Hedef diskteki mevcut veri bölümlerini kurulan sistemden gizle "
+            "(veriler silinmez; bağlanmaz, dosya yöneticisinde görünmez)"
+        )
+        self.dual_hide_cb.setChecked(True)
+        self.dual_hide_cb.stateChanged.connect(self._on_dual_option_changed)
+        dpl.addWidget(self.dual_hide_cb)
+
+        self.dual_plan_lbl = QLabel("")
+        self.dual_plan_lbl.setWordWrap(True)
+        self.dual_plan_lbl.setStyleSheet("color: #d4d4d4; font-size: 12px;")
+        dpl.addWidget(self.dual_plan_lbl)
+
+        self._dual_last_region_key = ""
+        self._dual_updating = False
+        self._last_part_mode = None
+        layout.addWidget(self.dual_part_panel)
+        self._on_partition_mode_changed()
 
         warn = QFrame()
         warn.setObjectName("warnBox")
         wl = QHBoxLayout(warn)
         wl.setContentsMargins(16, 12, 16, 12)
         wtxt = QLabel(
-            "⚠️  Gerçek Canlı ISO kurulumunda seçilen hedef disk üzerindeki tüm bölümler ve veriler silinir. "
+            "Tüm Diski Sil modunda seçilen hedef diskteki tüm bölümler ve veriler silinir. "
+            "Özel Alan modunda yalnızca ayrılan boş alan kullanılır; mevcut bölümler ve veriler korunur. "
             "Masaüstü test modunda diskinize hiçbir yazma işlemi yapılmaz."
         )
         wtxt.setWordWrap(True)
@@ -2694,6 +3538,9 @@ class MelesInstaller(QMainWindow):
             uyari.setStyleSheet("color: #f59e0b; font-weight: 600;")
             self.disk_cards_container.addWidget(uyari)
             self.selected_disk = ""
+            self._refresh_disk_capacity()
+            if hasattr(self, "dual_part_panel") and self._partition_mode() == "dual":
+                self._refresh_dual_panel()
             return
 
         items = self.disks
@@ -2707,7 +3554,7 @@ class MelesInstaller(QMainWindow):
             cl.setContentsMargins(18, 14, 18, 14)
             cl.setSpacing(14)
 
-            icon = QLabel("💽" if d["tran"] != "NVME" else "⚡")
+            icon = QLabel("D" if d["tran"] != "NVME" else "N")
             icon.setStyleSheet("font-size: 24px;")
             cl.addWidget(icon)
 
@@ -2743,6 +3590,792 @@ class MelesInstaller(QMainWindow):
             card.setProperty("selected", p == path)
             card.style().unpolish(card)
             card.style().polish(card)
+        if hasattr(self, "manual_disk_cb"):
+            self.manual_disk_cb.blockSignals(True)
+            idx = self.manual_disk_cb.findData(path)
+            if idx >= 0:
+                self.manual_disk_cb.setCurrentIndex(idx)
+            self.manual_disk_cb.blockSignals(False)
+        if hasattr(self, "manual_part_panel") and self._partition_mode() == "manual":
+            self._refresh_manual_partitions()
+        if hasattr(self, "dual_part_panel") and self._partition_mode() == "dual":
+            self._refresh_dual_panel()
+        self._refresh_disk_capacity()
+
+    def _on_manual_disk_changed(self):
+        if not hasattr(self, "manual_disk_cb"):
+            return
+        disk_path = self.manual_disk_cb.currentData()
+        if disk_path and disk_path != self.selected_disk:
+            self._select_disk(disk_path)
+
+    def _partition_mode(self) -> str:
+        if not hasattr(self, "partition_mode_cb"):
+            return "auto"
+        data = self.partition_mode_cb.currentData()
+        return data if data in ("auto", "manual", "sim", "dual") else "auto"
+
+    def _on_partition_mode_changed(self):
+        mode = self._partition_mode()
+        prev_mode = getattr(self, "_last_part_mode", None)
+        is_manual = mode == "manual"
+        is_dual = mode == "dual"
+        if hasattr(self, "manual_part_panel"):
+            self.manual_part_panel.setVisible(is_manual)
+            if is_manual:
+                self._refresh_manual_partitions()
+        if hasattr(self, "dual_part_panel"):
+            self.dual_part_panel.setVisible(is_dual)
+            if is_dual:
+                if prev_mode != "dual":
+                    self._auto_pick_dual_target()
+                self._refresh_dual_panel(reset_size=(prev_mode != "dual"))
+        self._last_part_mode = mode
+        self._refresh_disk_capacity()
+
+    def _disk_for_path(self, path):
+        for d in getattr(self, "disks", []):
+            if d.get("path") == path:
+                return d
+        return None
+
+    def _describe_other_disk_os(self, disk, parts):
+        """Return (score, summary) for OS traces on a non-target disk (read-only)."""
+        score = 0
+        items = []
+        for p in parts:
+            if p.get("disk") != disk["path"]:
+                continue
+            kind = partition_os_kind(p)
+            if not kind:
+                continue
+            if kind == "Windows":
+                score += 6
+            elif kind == "EFI Sistem Bölümü":
+                score += 4
+            elif kind == "Linux bölümü":
+                score += 3
+            elif kind == "Takas (swap)":
+                score += 1
+            else:
+                score += 1
+            lbl = f" [{p['label']}]" if p.get("label") else ""
+            items.append(f"{p['path'].split('/')[-1]} {kind}{lbl}")
+        summary = ", ".join(items[:3]) + (" …" if len(items) > 3 else "")
+        return score, summary
+
+    def _dual_best_region(self, disk_path):
+        raw, meta = detect_free_regions([disk_path]) if disk_path else ([], {})
+        regions = [r for r in raw if r.get("disk") == disk_path]
+        regions.sort(key=lambda r: r["start_mib"])
+        region = max(regions, key=lambda r: r.get("size_bytes", 0)) if regions else None
+        return regions, meta.get(disk_path, {}), region
+
+    def _auto_pick_dual_target(self):
+        """When entering dual mode, prefer an empty/secondary disk for Meles OS."""
+        disks = getattr(self, "disks", [])
+        if not disks:
+            return
+        all_paths = [d["path"] for d in disks]
+        all_parts = detect_partitions(all_paths)
+        min_bytes = int(8.6 * 1024 ** 3)
+        best_disk = None
+        best_score = None
+        for d in disks:
+            _regions, _meta, region = self._dual_best_region(d["path"])
+            free_bytes = region["size_bytes"] if region else 0
+            parts = [p for p in all_parts if p.get("disk") == d["path"]]
+            has_parts = bool(parts)
+            os_score, _summary = self._describe_other_disk_os(d, parts)
+            # Öncelik: yeterli boş alanı olan boş disk; sonra en az OS izi taşıyan
+            # ve en çok boş alanı olan disk.
+            score = (
+                1 if free_bytes >= min_bytes else 0,
+                1 if not has_parts else 0,
+                1 if os_score == 0 else 0,
+                free_bytes,
+            )
+            if best_score is None or score > best_score:
+                best_score = score
+                best_disk = d
+        if best_disk and best_disk["path"] != self.selected_disk:
+            self._select_disk(best_disk["path"])
+
+    def _refresh_dual_panel(self, reset_size=False):
+        if not hasattr(self, "dual_part_panel"):
+            return
+        self._dual_updating = True
+        try:
+            d = self._disk_for_path(self.selected_disk)
+            if hasattr(self, "dual_target_lbl"):
+                if d:
+                    self.dual_target_lbl.setText(f"{d['path']}  —  {d['model']} ({d['size_str']})  •  {d['tran']}")
+                else:
+                    self.dual_target_lbl.setText("Seçili disk yok — yukarıdaki disk kartlarından bir hedef disk seçin")
+
+            # Diğer diskler / işletim sistemi adayları
+            if hasattr(self, "dual_other_cb"):
+                prev_other = self.dual_other_cb.currentData()
+                self.dual_other_cb.blockSignals(True)
+                self.dual_other_cb.clear()
+                self.dual_other_cb.addItem(
+                    "Yok / Diğer diskte işletim sistemi yok (yalnızca Meles OS kurulur)", ""
+                )
+                other_disks = [x for x in getattr(self, "disks", []) if x["path"] != self.selected_disk]
+                other_parts = detect_partitions([x["path"] for x in other_disks]) if other_disks else []
+                best_other = ""
+                best_other_score = 0
+                prev_idx = 0
+                for od in other_disks:
+                    ops = [p for p in other_parts if p.get("disk") == od["path"]]
+                    score, summary = self._describe_other_disk_os(od, ops)
+                    text = f"{od['path']} — {od['model']} ({od['size_str']})"
+                    if summary:
+                        text += f"  •  {summary}"
+                    else:
+                        text += "  •  boş / işletim sistemi izi yok"
+                    self.dual_other_cb.addItem(text, od["path"])
+                    idx = self.dual_other_cb.count() - 1
+                    if prev_other and prev_other == od["path"]:
+                        prev_idx = idx
+                    if score > best_other_score:
+                        best_other_score = score
+                        best_other = od["path"]
+                if prev_other and self.dual_other_cb.findData(prev_other) >= 0:
+                    self.dual_other_cb.setCurrentIndex(self.dual_other_cb.findData(prev_other))
+                elif best_other:
+                    self.dual_other_cb.setCurrentIndex(self.dual_other_cb.findData(best_other))
+                else:
+                    self.dual_other_cb.setCurrentIndex(0)
+                self.dual_other_cb.blockSignals(False)
+
+            # Boş alan / boyut kaydırıcısı
+            if hasattr(self, "dual_size_spin"):
+                regions, _meta, region = self._dual_best_region(self.selected_disk) if self.selected_disk else ([], {}, None)
+                key = (
+                    f"{self.selected_disk}:{region['start_mib']}:{region['end_mib']}"
+                    if region else ""
+                )
+                max_gb = (region["size_bytes"] / (1024 ** 3)) if region else 0.0
+                min_gb = 8.6
+                self.dual_size_spin.blockSignals(True)
+                if region and max_gb >= min_gb:
+                    self.dual_size_spin.setEnabled(True)
+                    self.dual_full_btn.setEnabled(True)
+                    self.dual_size_spin.setMinimum(min_gb)
+                    self.dual_size_spin.setMaximum(round(max_gb, 1))
+                    if reset_size or key != self._dual_last_region_key:
+                        # Özel alan kurulumunda varsayılan olarak tüm diski değil,
+                        # örnek senaryodaki gibi 100 GB ayır; kalan boş alan korunur.
+                        self.dual_size_spin.setValue(round(min(100.0, max_gb), 1))
+                    else:
+                        self.dual_size_spin.setValue(min(round(max_gb, 1), max(min_gb, self.dual_size_spin.value())))
+                else:
+                    self.dual_size_spin.setEnabled(False)
+                    self.dual_full_btn.setEnabled(False)
+                    self.dual_size_spin.setMinimum(8.6)
+                    self.dual_size_spin.setMaximum(100000.0)
+                self._dual_last_region_key = key
+                self.dual_size_spin.blockSignals(False)
+        finally:
+            self._dual_updating = False
+        self._update_dual_plan_summary()
+
+    def _dual_use_max_size(self):
+        if hasattr(self, "dual_size_spin") and self.dual_size_spin.isEnabled():
+            self.dual_size_spin.setValue(self.dual_size_spin.maximum())
+
+    def _on_dual_size_changed(self, *_args):
+        if getattr(self, "_dual_updating", False):
+            return
+        self._update_dual_plan_summary()
+        self._refresh_disk_capacity()
+
+    def _on_dual_option_changed(self, *_args):
+        if getattr(self, "_dual_updating", False):
+            return
+        self._update_dual_plan_summary()
+        self._refresh_disk_capacity()
+
+    def _dual_compute_plan(self):
+        """Compute the guided side-by-side plan (own EFI + root in free space)."""
+        result = {
+            "ok": False,
+            "error": "",
+            "disk": self.selected_disk,
+            "plan": [],
+            "region": None,
+            "meta": {},
+            "bios": None,
+            "efi": None,
+            "root": None,
+        }
+        disk_path = self.selected_disk
+        if not disk_path:
+            result["error"] = "Hedef disk seçilmedi."
+            return result
+        disk = self._disk_for_path(disk_path)
+        regions, meta, region = self._dual_best_region(disk_path)
+        result["meta"] = meta
+        if not region:
+            result["error"] = (
+                "Seçili diskte ayrılmamış boş alan bulunamadı. Yan yana kurulum için boş bir M.2/disk seçin "
+                "veya GParted ile diğer işletim sistemine dokunmadan bu diskte boş alan oluşturun."
+            )
+            return result
+        result["region"] = region
+        free_mib = int(region["end_mib"] - region["start_mib"])
+        is_dos = meta.get("pttype") == "dos"
+        # GPT'de hem UEFI hem BIOS (i386-pc) GRUB'ın aynı diskten açılabilmesi
+        # için 2 MiB bios_grub + 512 MiB ESP + kalan kök bölümü planlanır.
+        # MBR (dos) diskte bios_grub bayrağı yoktur ve GRUB MBR boşluğuna yazılır.
+        bios_mib = 0 if is_dos else 2
+        efi_mib = 512
+        min_mib = bios_mib + efi_mib + 8 * 1024
+        needed_parts = 2 if is_dos else 3
+        if is_dos and int(meta.get("part_count", 0)) + needed_parts > 4:
+            result["error"] = (
+                "Seçili disk MBR (dos) bölümleme tablosu kullanıyor ve en fazla 4 birincil bölüm destekler. "
+                "Meles OS için 2 yeni bölüm (EFI + kök) ayrılamaz. GParted ile diski GPT'ye dönüştürün "
+                "veya boş bir M.2/disk seçin (diğer işletim sistemi diski etkilenmez)."
+            )
+            return result
+        if free_mib < min_mib:
+            free_bytes = max(0, free_mib) * 1024 * 1024
+            min_label = "8,5 GB" if is_dos else "8,6 GB"
+            result["error"] = (
+                f"Seçili diskte yeterli boş alan yok ({format_bytes(free_bytes)} boş; en az {min_label} gerekli). "
+                "Boş bir M.2/disk seçin veya GParted ile bu diskte alan açın."
+            )
+            return result
+        max_gb = free_mib / 1024.0
+        spin = getattr(self, "dual_size_spin", None)
+        chosen_gb = float(spin.value()) if spin is not None else max_gb
+        chosen_gb = max(min_mib / 1024.0, min(max_gb, chosen_gb))
+        chosen_mib = int(round(chosen_gb * 1024))
+        chosen_mib = max(min_mib, min(free_mib, chosen_mib))
+        if free_mib - chosen_mib < 50:
+            chosen_mib = free_mib
+        start_mib = int(region["start_mib"])
+        bios_end = start_mib + bios_mib
+        efi_end = bios_end + efi_mib
+        root_end = start_mib + chosen_mib
+        if root_end > int(region["end_mib"]):
+            root_end = int(region["end_mib"])
+            chosen_mib = root_end - start_mib
+        root_mib = root_end - efi_end
+        if root_mib < 8 * 1024:
+            result["error"] = "Kök bölümü için en az 8 GB gerekli; lütfen ayrılacak alanı artırın."
+            return result
+        bios_bytes = bios_mib * 1024 * 1024
+        efi_bytes = efi_mib * 1024 * 1024
+        root_bytes = root_mib * 1024 * 1024
+        efi_id = f"planned:{disk_path}:{bios_end}:{efi_end}"
+        root_id = f"planned:{disk_path}:{efi_end}:{root_end}"
+        bios_entry = None
+        plan = []
+        if not is_dos:
+            bios_id = f"planned:{disk_path}:{start_mib}:{bios_end}"
+            bios_entry = {
+                "id": bios_id,
+                "disk": disk_path,
+                "start_mib": start_mib,
+                "end_mib": bios_end,
+                "size_bytes": bios_bytes,
+                "size_str": "2 MB",
+                "role": "bios_grub",
+                "fstype": "bios_grub",
+            }
+            plan.append(bios_entry)
+        efi_entry = {
+            "id": efi_id,
+            "disk": disk_path,
+            "start_mib": bios_end,
+            "end_mib": efi_end,
+            "size_bytes": efi_bytes,
+            "size_str": format_bytes(efi_bytes),
+            "role": "efi",
+            "fstype": "fat32",
+        }
+        root_entry = {
+            "id": root_id,
+            "disk": disk_path,
+            "start_mib": efi_end,
+            "end_mib": root_end,
+            "size_bytes": root_bytes,
+            "size_str": format_bytes(root_bytes),
+            "role": "root",
+            "fstype": "ext4",
+        }
+        plan.extend([efi_entry, root_entry])
+        result.update(
+            {
+                "ok": True,
+                "plan": plan,
+                "bios": bios_entry,
+                "efi": efi_entry,
+                "root": root_entry,
+                "max_gb": max_gb,
+                "free_mib": free_mib,
+                "chosen_mib": chosen_mib,
+                "disk_obj": disk,
+            }
+        )
+        return result
+
+    def _update_dual_plan_summary(self):
+        if not hasattr(self, "dual_plan_lbl"):
+            return None
+        plan = self._dual_compute_plan()
+        if not plan["ok"]:
+            self.dual_plan_lbl.setStyleSheet("color: #f59e0b; font-size: 12px; font-weight: 600;")
+            self.dual_plan_lbl.setText("⚠  " + plan["error"])
+            return plan
+        other_path = ""
+        if hasattr(self, "dual_other_cb"):
+            other_path = self.dual_other_cb.currentData() or ""
+        other_desc = "Diğer disk seçilmedi"
+        if other_path and hasattr(self, "dual_other_cb"):
+            idx = self.dual_other_cb.findData(other_path)
+            text = self.dual_other_cb.itemText(idx) if idx >= 0 else other_path
+            other_desc = f"{other_path} korunacak ({text.split('  •  ', 1)[1] if '  •  ' in text else 'dokunulmaz'})"
+        show_other = bool(self.dual_show_other_cb.isChecked()) if hasattr(self, "dual_show_other_cb") else True
+        prioritize = bool(self.dual_priority_cb.isChecked()) if hasattr(self, "dual_priority_cb") else True
+        hide_existing = bool(self.dual_hide_cb.isChecked()) if hasattr(self, "dual_hide_cb") else False
+        remaining_bytes = max(
+            0,
+            int(plan.get("free_mib", 0)) * 1024 * 1024
+            - sum(int(p.get("size_bytes") or 0) for p in plan.get("plan", [])),
+        )
+        grub_line = (
+            "GRUB menüsüne diğer işletim sistemi girişleri eklenecek (zincirleme / os-prober)"
+            if show_other else "GRUB menüsünde yalnızca Meles OS görünecek"
+        )
+        prio_line = (
+            "Meles OS firmware (UEFI) başlatma sırasının başına alınacak; açılışta GRUB menüsü gelir."
+            if prioritize else "Firmware başlatma sırası değiştirilmeyecek (GRUB'a firmware menüsünden girilir)."
+        )
+        hide_line = (
+            "✓ Hedef diskteki mevcut veri bölümleri kurulan sistemden gizlenecek (bağlanmaz, dosya yöneticisinde görünmez; veriler silinmez)."
+            if hide_existing else
+            "⚠ Hedef diskteki mevcut veri bölümleri kurulan sistemde görünür/bağlanabilir kalacak (veriler yine silinmez)."
+        )
+        bios_part = (
+            f"{plan['bios']['size_str']} BIOS önyükleme (GRUB) + "
+            if plan.get("bios") else ""
+        )
+        lines = [
+            f"✓ Meles OS planı: {bios_part}{plan['efi']['size_str']} EFI (/boot/efi, FAT32) + "
+            f"{plan['root']['size_str']} Kök (/, ext4) — "
+            f"toplam {format_bytes(sum(int(p.get('size_bytes') or 0) for p in plan['plan']))} yeni bölüm",
+            f"✓ Mevcut bölümler ve veriler korunur; yalnızca yukarıdaki yeni bölümler biçimlendirilir.",
+            f"✓ Kalan boş alan ({format_bytes(remaining_bytes)}) bölümlenmez, biçimlendirilmez ve kurulan sistemde bağlanmaz (gizli kalır).",
+            hide_line,
+            f"✓ Korunan diğer disk: {other_desc}; bu diske yazılmaz, biçimlendirilmez, bölümlenmez.",
+            f"✓ {grub_line}",
+            f"✓ {prio_line}",
+        ]
+        self.dual_plan_lbl.setStyleSheet("color: #cbd5e1; font-size: 12px;")
+        self.dual_plan_lbl.setText("\n".join(lines))
+        return plan
+
+    def _refresh_disk_capacity(self):
+        if not hasattr(self, "capacity_bar"):
+            return
+        disk_path = getattr(self, "selected_disk", "")
+        disk = self._disk_for_path(disk_path)
+        if not disk:
+            self.capacity_bar.set_segments([], 0)
+            self.capacity_total_lbl.setText("Bir disk seçildiğinde kapasite dağılımı burada gösterilir.")
+            self.capacity_legend_lbl.setText("")
+            self.capacity_plan_lbl.setText("")
+            return
+        total = int(disk.get("size_bytes") or 0)
+        if total <= 0:
+            self.capacity_bar.set_segments([], 0)
+            return
+        mode = self._partition_mode()
+        parts = detect_partitions([disk_path])
+        part_sum = min(total, sum(int(p.get("size_bytes") or 0) for p in parts))
+        mib = 1024 * 1024
+        segs = []
+        extra = ""
+        if mode in ("auto", "sim"):
+            efi = 512 * mib
+            bios = 2 * mib
+            root = max(0, total - efi - bios)
+            segs = [
+                (bios, "#64748b", "BIOS önyükleme (2 MB)"),
+                (efi, "#38bdf8", "EFI bölümü (512 MB)"),
+                (root, "#22c55e", "Kök bölümü / (kalan tüm disk)"),
+            ]
+            if mode == "sim":
+                extra = "Test / simülasyon modu: diske yazılmaz; yukarıdaki dağılım yalnızca önizlemedir."
+            else:
+                extra = (
+                    "Otomatik plan: tüm disk Meles OS'a ayrılır (512 MB EFI + 2 MB BIOS önyükleme + kalan tüm disk kök /). "
+                    "Bu modda diskteki mevcut bölümler ve veriler silinir."
+                )
+        elif mode == "dual":
+            plan = self._dual_compute_plan()
+            planned = sum(int(p.get("size_bytes") or 0) for p in plan.get("plan", [])) if plan["ok"] else 0
+            planned = min(planned, max(0, total - part_sum))
+            free_bytes = max(0, total - part_sum - planned)
+            segs = [
+                (part_sum, "#3b82f6", "Mevcut bölümler (korunur)"),
+                (planned, "#22c55e", "Meles OS için yeni ayrılan alan"),
+                (free_bytes, "#475569", "Boş / ayrılmamış alan"),
+            ]
+            if plan["ok"]:
+                _hide_on = bool(self.dual_hide_cb.isChecked()) if hasattr(self, "dual_hide_cb") else False
+                extra = (
+                    f"Özel alan planı: {plan['bios']['size_str']} BIOS önyükleme + {plan['efi']['size_str']} EFI + "
+                    f"{plan['root']['size_str']} kök yeni bölüm olarak "
+                    "seçili diske yazılacak; mevcut bölümler ve diğer disk korunur. Kalan boş alan bölümlenmez ve "
+                    "kurulan sistemde görünmez. "
+                    + ("Hedef diskteki mevcut veri bölümleri de kurulan sistemden gizlenecek. "
+                       if _hide_on else "Hedef diskteki mevcut veri bölümleri görünür kalacak. ")
+                    + "Tüm boş alan istenirse 'Tüm Boş Alanı Kullan' düğmesine basın."
+                )
+            else:
+                extra = "Özel alan planı uyarısı: " + plan["error"]
+        elif mode == "manual":
+            planned = sum(
+                int(p.get("size_bytes") or 0)
+                for p in getattr(self, "planned_partitions", [])
+                if p.get("disk") == disk_path
+            )
+            planned = min(planned, max(0, total - part_sum))
+            free_bytes = max(0, total - part_sum - planned)
+            segs = [
+                (part_sum, "#3b82f6", "Mevcut bölümler"),
+                (planned, "#22c55e", "Planlanan yeni bölümler"),
+                (free_bytes, "#475569", "Boş / ayrılmamış alan"),
+            ]
+            extra = (
+                "Elle bölümleme: aşağıdaki 'Boş Alandan Yeni Bölüm Ayır' kutusuyla Meles OS için "
+                "EFI/kök bölümlerini planlayın; mevcut bölümler yalnızca seçtiğiniz biçimde değiştirilir."
+            )
+        else:
+            segs = [(part_sum, "#3b82f6", "Mevcut bölümler"), (max(0, total - part_sum), "#475569", "Boş alan")]
+        segs = [(v, c, lbl) for v, c, lbl in segs if v > 0]
+        alloc = sum(v for v, _c, _l in segs if "Boş" not in _l)
+        free_bytes = max(0, total - alloc)
+        self.capacity_bar.set_segments(segs, total)
+        pct = lambda v: (100.0 * v / total) if total else 0.0
+        self.capacity_total_lbl.setText(
+            f"Toplam: {format_bytes(total)}  •  Ayrılan/Kullanılan: {format_bytes(alloc)} (%{pct(alloc):.1f})  •  "
+            f"Boş: {format_bytes(free_bytes)} (%{pct(free_bytes):.1f})"
+        )
+        legend_parts = []
+        for value, color, label in segs:
+            legend_parts.append(
+                f'<span style="color:{color};">■</span> {label}: <b>{format_bytes(value)}</b> (%{pct(value):.1f})'
+            )
+        self.capacity_legend_lbl.setText("&nbsp;&nbsp;&nbsp;".join(legend_parts))
+        self.capacity_plan_lbl.setText(extra)
+
+    def _remaining_free_regions(self, raw_regions):
+        """Subtract planned partitions from raw free regions."""
+        remaining = []
+        for reg in raw_regions:
+            disk = reg["disk"]
+            cur_s = reg["start_mib"]
+            r_end = reg["end_mib"]
+            planned_on_disk = sorted(
+                [p for p in self.planned_partitions if p["disk"] == disk and p["start_mib"] >= cur_s and p["end_mib"] <= r_end],
+                key=lambda x: x["start_mib"],
+            )
+            for pp in planned_on_disk:
+                if pp["start_mib"] - cur_s >= 50:
+                    g_bytes = (pp["start_mib"] - cur_s) * 1024 * 1024
+                    remaining.append({
+                        "disk": disk,
+                        "start_mib": cur_s,
+                        "end_mib": pp["start_mib"],
+                        "size_bytes": g_bytes,
+                        "size_str": format_bytes(g_bytes),
+                    })
+                cur_s = max(cur_s, pp["end_mib"])
+            if r_end - cur_s >= 50:
+                g_bytes = (r_end - cur_s) * 1024 * 1024
+                remaining.append({
+                    "disk": disk,
+                    "start_mib": cur_s,
+                    "end_mib": r_end,
+                    "size_bytes": g_bytes,
+                    "size_str": format_bytes(g_bytes),
+                })
+        return remaining
+
+    def _on_free_region_changed(self):
+        if not hasattr(self, "free_region_cb") or not hasattr(self, "new_part_size_spin"):
+            return
+        reg = self.free_region_cb.currentData()
+        if not reg:
+            self.new_part_size_spin.setEnabled(False)
+            self.new_part_full_btn.setEnabled(False)
+            self.add_part_btn.setEnabled(False)
+            return
+        max_gb = max(0.5, round(reg["size_bytes"] / (1024 ** 3), 1))
+        self.new_part_size_spin.setEnabled(True)
+        self.new_part_full_btn.setEnabled(True)
+        self.add_part_btn.setEnabled(True)
+        self.new_part_size_spin.setMaximum(max_gb)
+        default_gb = min(200.0, max_gb) if max_gb >= 20.0 else max_gb
+        self.new_part_size_spin.setValue(default_gb)
+
+    def _set_max_free_size(self):
+        if hasattr(self, "new_part_size_spin") and self.new_part_size_spin.isEnabled():
+            self.new_part_size_spin.setValue(self.new_part_size_spin.maximum())
+
+    def _add_planned_partition(self):
+        reg = self.free_region_cb.currentData()
+        if not reg:
+            QMessageBox.information(self, "Boş Alan Yok", "Seçili diskte ayrılabilecek boş alan bulunamadı.")
+            return
+        disk = reg["disk"]
+        role, fstype = self.new_part_role_cb.currentData()
+        req_gb = float(self.new_part_size_spin.value())
+        max_mib = reg["end_mib"] - reg["start_mib"]
+        req_mib = 2 if role == "bios_grub" else int(round(req_gb * 1024))
+        if req_mib > max_mib:
+            req_mib = max_mib
+        if role != "bios_grub" and req_mib < 200:
+            QMessageBox.warning(self, "Boyut Çok Küçük", "En az 0.2 GB (200 MB) boyutunda bölüm ayırabilirsiniz.")
+            return
+        if req_mib < 2:
+            QMessageBox.warning(self, "Yer Yok", "BIOS önyükleme bölümü için en az 2 MB boş alan gerekli.")
+            return
+        if role == "root" and req_mib < 8 * 1024:
+            ans = QMessageBox.warning(
+                self,
+                "Küçük Kök Bölümü",
+                "Kök bölümü (/) için en az 8 GB önerilir. Yine de bu boyutta ayırmak istiyor musunuz?",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if ans != QMessageBox.Yes:
+                return
+
+        meta = self._disk_meta.get(disk, {})
+        if role == "bios_grub" and meta.get("pttype") == "dos":
+            QMessageBox.information(
+                self,
+                "BIOS Önyükleme Bölümü Gerekmez",
+                f"{disk} diski MBR (dos) bölümleme tablosu kullanıyor. "
+                "BIOS GRUB doğrudan MBR boşluğuna yazılır; ayrı bios_grub bölümü yalnızca GPT disklerde gereklidir.",
+            )
+            return
+        if meta.get("pttype") == "dos":
+            planned_cnt = sum(1 for p in self.planned_partitions if p["disk"] == disk)
+            if meta.get("part_count", 0) + planned_cnt >= 4:
+                QMessageBox.warning(
+                    self,
+                    "MBR Bölüm Sınırı",
+                    f"{disk} diski MBR (dos) bölümleme tablosu kullanıyor ve en fazla 4 birincil bölüm destekler.",
+                )
+                return
+
+        start_mib = reg["start_mib"]
+        end_mib = start_mib + req_mib
+        if max_mib - req_mib < 50:
+            end_mib = reg["end_mib"]
+            req_mib = end_mib - start_mib
+
+        size_bytes = req_mib * 1024 * 1024
+        pid = f"planned:{disk}:{start_mib}:{end_mib}"
+        self.planned_partitions.append(
+            {
+                "id": pid,
+                "disk": disk,
+                "start_mib": start_mib,
+                "end_mib": end_mib,
+                "size_bytes": size_bytes,
+                "size_str": "2 MB" if role == "bios_grub" else format_bytes(size_bytes),
+                "role": role,
+                "fstype": fstype,
+            }
+        )
+        self._refresh_manual_partitions()
+
+        cb_map = {
+            "root": (self.manual_root_cb, self.manual_format_root_cb),
+            "efi": (self.manual_efi_cb, self.manual_format_efi_cb),
+            "home": (self.manual_home_cb, self.manual_format_home_cb),
+            "swap": (self.manual_swap_cb, None),
+        }
+        target_entry = cb_map.get(role)
+        if target_entry:
+            target_cb, fmt_cb = target_entry
+            idx = target_cb.findData(pid)
+            if idx >= 0:
+                target_cb.setCurrentIndex(idx)
+            if fmt_cb is not None:
+                fmt_cb.setChecked(True)
+
+    def _clear_planned_partitions(self):
+        if not self.planned_partitions:
+            return
+        self.planned_partitions = [p for p in self.planned_partitions if p["disk"] != self.selected_disk]
+        self._refresh_manual_partitions()
+
+    def _planned_label(self, pid: str) -> str:
+        for pp in self.planned_partitions:
+            if pp["id"] == pid:
+                role_tr = {"root": "/", "efi": "/boot/efi", "home": "/home", "swap": "swap", "bios_grub": "BIOS GRUB"}.get(pp["role"], pp["role"])
+                return f"Yeni Bölüm ({pp['disk']}, {pp['size_str']}, {pp['fstype']}, {role_tr})"
+        return pid
+
+    def _refresh_manual_partitions(self):
+        if not hasattr(self, "manual_root_cb"):
+            return
+        usable_disks = getattr(self, "disks", [])
+        usable_paths = [d["path"] for d in usable_disks]
+
+        if hasattr(self, "manual_disk_cb"):
+            self.manual_disk_cb.blockSignals(True)
+            self.manual_disk_cb.clear()
+            for d in usable_disks:
+                self.manual_disk_cb.addItem(f"{d['path']} — {d['model']} ({d['size_str']})", d["path"])
+            d_idx = self.manual_disk_cb.findData(self.selected_disk)
+            if d_idx >= 0:
+                self.manual_disk_cb.setCurrentIndex(d_idx)
+            self.manual_disk_cb.blockSignals(False)
+
+        # Diski kaldırılmış planlı bölümleri temizle
+        self.planned_partitions = [p for p in self.planned_partitions if p["disk"] in usable_paths]
+
+        parts = detect_partitions(usable_paths if usable_paths else None)
+        raw_free, self._disk_meta = detect_free_regions(usable_paths if usable_paths else None)
+        free_regions = self._remaining_free_regions(raw_free)
+
+        # Seçili diskin bölümleri önce gelsin
+        parts.sort(key=lambda p: (0 if p["disk"] == self.selected_disk else 1, p["path"]))
+
+        lines = []
+        sel_parts = [p for p in parts if p["disk"] == self.selected_disk]
+        sel_planned = [p for p in self.planned_partitions if p["disk"] == self.selected_disk]
+        sel_free = [r for r in free_regions if r["disk"] == self.selected_disk]
+
+        if sel_parts or sel_planned or sel_free:
+            lines.append(f"[Seçili Disk: {self.selected_disk}]")
+            for p in sel_parts:
+                fs = p["fstype"] or "biçimsiz"
+                lbl = f" [{p['label']}]" if p["label"] else ""
+                mp = f" -> {p['mountpoint']}" if p["mountpoint"] else ""
+                lines.append(f"  {p['path']:<16} {p['size_str']:>9}  {fs:<10}{lbl}{mp}")
+            for pp in sel_planned:
+                role_tr = {"root": "/", "efi": "/boot/efi", "home": "/home", "swap": "swap", "bios_grub": "BIOS GRUB"}.get(pp["role"], pp["role"])
+                lines.append(f"  [YENİ:{role_tr}]      {pp['size_str']:>9}  {pp['fstype']:<10} (Boş alandan ayrılacak)")
+            for fr in sel_free:
+                lines.append(f"  (Boş Alan)       {fr['size_str']:>9}  ayrılmamış (Bölüm ayrılabilir)")
+        else:
+            lines.append(
+                f"{self.selected_disk}: Bölüm veya boş alan algılanamadı. GParted ile düzenleyebilirsiniz."
+            )
+
+        other_parts = [p for p in parts if p["disk"] != self.selected_disk]
+        if other_parts:
+            lines.append("[Diğer Diskler]")
+            for p in other_parts:
+                fs = p["fstype"] or "biçimsiz"
+                lbl = f" [{p['label']}]" if p["label"] else ""
+                lines.append(f"  {p['path']:<16} {p['size_str']:>9}  {fs:<10}{lbl}")
+
+        self.manual_part_list_lbl.setText("\n".join(lines))
+
+        if hasattr(self, "free_region_cb"):
+            self.free_region_cb.blockSignals(True)
+            self.free_region_cb.clear()
+            for fr in sel_free:
+                self.free_region_cb.addItem(
+                    f"{fr['disk']} — {fr['size_str']} Boş Alan ({fr['start_mib']}–{fr['end_mib']} MiB)",
+                    fr,
+                )
+            self.free_region_cb.blockSignals(False)
+            self._on_free_region_changed()
+
+        prev_root = self.manual_root_cb.currentData()
+        prev_efi = self.manual_efi_cb.currentData()
+        prev_home = self.manual_home_cb.currentData()
+        prev_swap = self.manual_swap_cb.currentData()
+
+        for cb in (self.manual_root_cb, self.manual_efi_cb, self.manual_home_cb, self.manual_swap_cb):
+            cb.clear()
+
+        self.manual_efi_cb.addItem("Yok / Kullanma", "")
+        self.manual_home_cb.addItem("Yok", "")
+        self.manual_swap_cb.addItem("Yok", "")
+
+        for pp in self.planned_partitions:
+            if pp.get("role") == "bios_grub":
+                continue
+            role_tr = {"root": "/", "efi": "/boot/efi", "home": "/home", "swap": "swap"}.get(pp["role"], pp["role"])
+            ptext = f"[YENİ] {pp['disk']} — {pp['size_str']} [{pp['fstype']}] ({role_tr})"
+            self.manual_root_cb.addItem(ptext, pp["id"])
+            self.manual_efi_cb.addItem(ptext, pp["id"])
+            self.manual_home_cb.addItem(ptext, pp["id"])
+            self.manual_swap_cb.addItem(ptext, pp["id"])
+
+        for p in parts:
+            fs = p["fstype"] or "biçimsiz"
+            lbl = f" ({p['label']})" if p["label"] else ""
+            text = f"{p['path']} — {p['size_str']} [{fs}]{lbl}"
+            self.manual_root_cb.addItem(text, p["path"])
+            self.manual_efi_cb.addItem(text, p["path"])
+            self.manual_home_cb.addItem(text, p["path"])
+            self.manual_swap_cb.addItem(text, p["path"])
+
+        def _restore_or_guess(cb, prev_val, predicate):
+            if prev_val:
+                idx = cb.findData(prev_val)
+                if idx >= 0:
+                    cb.setCurrentIndex(idx)
+                    return
+            for p in parts:
+                if predicate(p):
+                    idx = cb.findData(p["path"])
+                    if idx >= 0:
+                        cb.setCurrentIndex(idx)
+                        return
+
+        _restore_or_guess(
+            self.manual_efi_cb,
+            prev_efi,
+            lambda p: p["fstype"].lower() in ("vfat", "fat32") and p["size_bytes"] <= 2 * 1024**3,
+        )
+        _restore_or_guess(
+            self.manual_swap_cb,
+            prev_swap,
+            lambda p: "swap" in p["fstype"].lower(),
+        )
+        _restore_or_guess(
+            self.manual_root_cb,
+            prev_root,
+            lambda p: p["fstype"].lower() in ("ext4", "btrfs", "xfs") and p["size_bytes"] >= 8 * 1024**3,
+        )
+        if prev_home:
+            idx = self.manual_home_cb.findData(prev_home)
+            if idx >= 0:
+                self.manual_home_cb.setCurrentIndex(idx)
+        self._refresh_disk_capacity()
+
+    def _open_gparted(self):
+        gp = shutil.which("gparted")
+        if not gp:
+            QMessageBox.information(
+                self,
+                "GParted Bulunamadı",
+                "Sistemde GParted kurulu değil. Bölümleri terminalden parted/cfdisk ile "
+                "düzenleyip 'Bölümleri Yenile' düğmesine basabilirsiniz.",
+            )
+            return
+        cmd = [gp] if os.geteuid() == 0 else ([shutil.which("pkexec"), gp] if shutil.which("pkexec") else [gp])
+        try:
+            subprocess.Popen(cmd)
+        except Exception as exc:
+            QMessageBox.warning(self, "GParted Başlatılamadı", str(exc))
 
     def build_kullanici(self, layout):
         self.step_meta["kullanici"] = (
@@ -2805,13 +4438,13 @@ class MelesInstaller(QMainWindow):
             self.pw_status_lbl.setText("")
         elif p1 != p2:
             self.pw_status_lbl.setStyleSheet("color: #bfbfbf; font-size: 12px;")
-            self.pw_status_lbl.setText("✗  Girilen şifreler birbiriyle eşleşmiyor.")
+            self.pw_status_lbl.setText("Girilen şifreler birbiriyle eşleşmiyor.")
         elif len(p1) < 4:
             self.pw_status_lbl.setStyleSheet("color: #d4d4d4; font-size: 12px;")
             self.pw_status_lbl.setText("!  Şifre eşleşiyor ancak en az 4 karakter önerilir.")
         else:
             self.pw_status_lbl.setStyleSheet("color: #ffffff; font-size: 12px;")
-            self.pw_status_lbl.setText("✓  Şifre geçerli ve eşleşiyor.")
+            self.pw_status_lbl.setText("Şifre geçerli ve eşleşiyor.")
 
     def build_yazilim(self, layout):
         self.step_meta["yazilim"] = (
@@ -3043,7 +4676,7 @@ class MelesInstaller(QMainWindow):
             lambda state: self._set_all_software_checks(state == Qt.Checked)
         )
         for _cb in self.sw_checks.values():
-            _cb.stateChanged.connect(self._update_software_selection_count)
+            _cb.stateChanged.connect(self._on_sw_check_changed)
         self._update_software_selection_count()
 
     def _set_all_meles_checks(self, checked: bool):
@@ -3079,11 +4712,23 @@ class MelesInstaller(QMainWindow):
                     "(Meles Güncelleme Merkezi zorunludur)."
                 )
 
+    def _on_sw_check_changed(self, *_):
+        """Kullanıcının tek tek yaptığı seçim değişikliklerini kaydeder."""
+        if self._applying_profile_sw:
+            return
+        sender = self.sender()
+        for key, cb in self.sw_checks.items():
+            if cb is sender:
+                self._profile_manual_sw.add(key)
+                break
+        self._update_software_selection_count()
+
     def _set_all_software_checks(self, checked: bool):
-        for cb in self.sw_checks.values():
+        for key, cb in self.sw_checks.items():
             cb.blockSignals(True)
             cb.setChecked(checked)
             cb.blockSignals(False)
+            self._profile_manual_sw.add(key)
         self._update_software_selection_count()
 
     def _select_recommended_software(self):
@@ -3093,10 +4738,39 @@ class MelesInstaller(QMainWindow):
                 cb.blockSignals(True)
                 cb.setChecked(True)
                 cb.blockSignals(False)
+                self._profile_manual_sw.add(key)
         if hasattr(self, "sw_select_all_cb"):
             self.sw_select_all_cb.blockSignals(True)
             self.sw_select_all_cb.setChecked(False)
             self.sw_select_all_cb.blockSignals(False)
+        self._update_software_selection_count()
+
+    def _apply_profile_software(self, pid: str):
+        """Profilin ilgili ek yazılımlarını işaretler; kullanıcı seçimlerini korur."""
+        if not self.sw_checks:
+            return
+        desired = set(PROFILE_SOFTWARE_MAP.get(pid, ()))
+        self._applying_profile_sw = True
+        try:
+            # Önceki profil tarafından otomatik işaretlenen ve kullanıcı
+            # tarafından değiştirilmeyen seçimleri geri al.
+            for key in list(self._profile_auto_sw):
+                cb = self.sw_checks.get(key)
+                if cb is not None and key not in self._profile_manual_sw:
+                    cb.blockSignals(True)
+                    cb.setChecked(False)
+                    cb.blockSignals(False)
+            self._profile_auto_sw.clear()
+            for key in desired:
+                cb = self.sw_checks.get(key)
+                if cb is None or key in self._profile_manual_sw:
+                    continue
+                cb.blockSignals(True)
+                cb.setChecked(True)
+                cb.blockSignals(False)
+                self._profile_auto_sw.add(key)
+        finally:
+            self._applying_profile_sw = False
         self._update_software_selection_count()
 
     def _update_software_selection_count(self):
@@ -3121,7 +4795,7 @@ class MelesInstaller(QMainWindow):
         hl.setContentsMargins(24, 20, 24, 20)
         hl.setSpacing(12)
 
-        ht = QLabel("🎨  Meles İnce Ayar ve Özelleştirme Merkezi")
+        ht = QLabel("Meles İnce Ayar ve Özelleştirme Merkezi")
         ht.setObjectName("sectionTitle")
         hd = QLabel(
             "Kurulum öncesi masaüstü deneyiminizi kendi hazırladığınız sınırlı kutular yerine doğrudan "
@@ -3136,7 +4810,7 @@ class MelesInstaller(QMainWindow):
 
         btn_row = QHBoxLayout()
         btn_row.setSpacing(12)
-        open_tweak_btn = QPushButton("🔧  Meles İnce Ayar Merkezini Aç")
+        open_tweak_btn = QPushButton("Meles İnce Ayar Merkezini Aç")
         open_tweak_btn.setObjectName("btnPrimary")
         open_tweak_btn.setMinimumHeight(44)
         open_tweak_btn.setCursor(Qt.PointingHandCursor)
@@ -3202,8 +4876,8 @@ class MelesInstaller(QMainWindow):
             return
         gtk_t = read_gsetting("org.gnome.desktop.interface", "gtk-theme")
         ico_t = read_gsetting("org.gnome.desktop.interface", "icon-theme")
-        p_pos = read_gsetting("org.gnome.shell.extensions.dash-to-panel", "panel-position", "BOTTOM")
-        p_size = read_gsetting("org.gnome.shell.extensions.dash-to-panel", "panel-size", "30")
+        p_pos = read_gsetting("org.gnome.shell.extensions.dash-to-dock", "dock-position", "BOTTOM")
+        p_size = read_gsetting("org.gnome.shell.extensions.dash-to-dock", "dash-max-icon-size", "48")
         clk = read_gsetting("org.gnome.desktop.interface", "clock-format", "24h")
         fnt = read_gsetting("org.gnome.desktop.interface", "font-name", "Inter 11")
         nl = read_gsetting("org.gnome.settings-daemon.plugins.color", "night-light-enabled", "false")
@@ -3249,16 +4923,85 @@ class MelesInstaller(QMainWindow):
             if it.widget():
                 it.widget().deleteLater()
 
+    def _sync_live_squashfs_state(self):
+        """Re-check live squashfs; revert auto-selected simulation mode if found."""
+        live_now = find_live_squashfs()
+        if live_now:
+            self.env["live_squashfs"] = live_now
+            if getattr(self, "_sim_auto_selected", False) and self._partition_mode() == "sim":
+                auto_idx = self.partition_mode_cb.findData("auto")
+                if auto_idx >= 0:
+                    self.partition_mode_cb.setCurrentIndex(auto_idx)
+                self._sim_auto_selected = False
+        return live_now
+
     def refresh_ozet(self):
+        self._sync_live_squashfs_state()
         self._clear_layout(self.ozet_grid)
         self._refresh_tweak_summary()
 
-        sim_only = (self.partition_mode_cb.currentIndex() == 1) or (not self.env["live_squashfs"])
+        sim_only = (self._partition_mode() == "sim") or (not self.env["live_squashfs"])
+        part_mode = self._partition_mode()
         selected_pkgs = [
             f"• {k.split('/', 1)[1]} ({cb.property('pkg_name')})"
             for k, cb in self.sw_checks.items()
             if cb.isChecked()
         ]
+
+        disk_lines = [
+            f"Disk: {self.selected_disk}",
+            f"Bölümleme: {self.partition_mode_cb.currentText()}",
+            f"Önyükleme: {'UEFI + BIOS Hibrit' if self.env['uefi'] else 'BIOS/GPT'}",
+        ]
+        if part_mode == "manual":
+            m_root = self.manual_root_cb.currentData() or "-"
+            m_efi = self.manual_efi_cb.currentData() or "Yok"
+            m_home = self.manual_home_cb.currentData() or "Yok"
+            m_swap = self.manual_swap_cb.currentData() or "Yok"
+            d_root = self._planned_label(m_root) if str(m_root).startswith("planned:") else m_root
+            d_efi = self._planned_label(m_efi) if str(m_efi).startswith("planned:") else m_efi
+            d_home = self._planned_label(m_home) if str(m_home).startswith("planned:") else m_home
+            d_swap = self._planned_label(m_swap) if str(m_swap).startswith("planned:") else m_swap
+            disk_lines.append(
+                f"Bağlamalar: / = {d_root}"
+                + (" (biçimlendir)" if self.manual_format_root_cb.isChecked() else "")
+                + f", /boot/efi = {d_efi}"
+                + (" (biçimlendir)" if m_efi != "Yok" and self.manual_format_efi_cb.isChecked() else "")
+                + (f", /home = {d_home}" if m_home != "Yok" else "")
+                + (f", swap = {d_swap}" if m_swap != "Yok" else "")
+            )
+        elif part_mode == "dual":
+            plan = self._dual_compute_plan()
+            other = (self.dual_other_cb.currentData() or "Yok") if hasattr(self, "dual_other_cb") else "Yok"
+            hide_on = bool(getattr(self, "dual_hide_cb", None) and self.dual_hide_cb.isChecked())
+            if plan.get("ok"):
+                disk_lines.append(
+                    f"Özel Alan Kurulumu: Meles OS → {plan['bios']['size_str']} BIOS önyükleme (GRUB) + "
+                    f"{plan['efi']['size_str']} EFI (FAT32) + {plan['root']['size_str']} Kök (ext4) yeni bölüm"
+                )
+                disk_lines.append(
+                    f"Korunan veriler: {self.selected_disk} üzerindeki mevcut bölümler silinmez/biçimlendirilmez; "
+                    "kalan boş alan bölümlenmez ve kurulan sistemde görünmez"
+                )
+                disk_lines.append(
+                    "Hedef diskteki mevcut veri bölümleri: "
+                    + ("kurulan sistemden gizlenecek (veriler silinmez)" if hide_on else "görünür/bağlanabilir kalacak (veriler silinmez)")
+                )
+            else:
+                disk_lines.append("Özel Alan Kurulumu: " + plan.get("error", "plan hesaplanamadı"))
+            disk_lines.append(f"Korunacak diğer işletim sistemi diski: {other} (dokunulmaz)")
+            disk_lines.append(
+                f"GRUB diğer OS: {'Eklenecek' if getattr(self, 'dual_show_other_cb', None) and self.dual_show_other_cb.isChecked() else 'Yok'} • "
+                f"Firmware önceliği: {'Meles OS öne alınacak' if getattr(self, 'dual_priority_cb', None) and self.dual_priority_cb.isChecked() else 'Değiştirilmeyecek'}"
+            )
+        elif part_mode in ("auto", "sim"):
+            disk = self._disk_for_path(self.selected_disk)
+            if disk:
+                disk_lines.append(
+                    f"Disk Kapasitesi: Toplam {disk['size_str']} • Meles OS otomatik planı tüm diski kullanır (%100), boş kalan 0 GB"
+                )
+
+        rtc_mode = "UTC" if (hasattr(self, "utc_rtc_cb") and self.utc_rtc_cb.isChecked()) else "Yerel"
 
         cards_data = [
             (
@@ -3272,11 +5015,7 @@ class MelesInstaller(QMainWindow):
             ),
             (
                 "Hedef Disk",
-                [
-                    f"Disk: {self.selected_disk}",
-                    f"Bölümleme: {self.partition_mode_cb.currentText()}",
-                    f"Önyükleme: {'UEFI + BIOS Hibrit' if self.env['uefi'] else 'BIOS/GPT'}",
-                ],
+                disk_lines,
             ),
             (
                 "Kullanıcı ve Bölge",
@@ -3285,7 +5024,7 @@ class MelesInstaller(QMainWindow):
                     f"Otomatik Giriş: {'Evet' if self.autologin_cb.isChecked() else 'Hayır'}",
                     f"Ekran Kartı Sürücüleri: {'Otomatik Kur' if self.driver_cb.isChecked() else 'Varsayılan'}",
                     f"Sistem Dili: {next((l['label'] for l in LANGUAGE_CHOICES if l['id'] == self.selected_language), 'Türkçe')} ({next((l['locale'] for l in LANGUAGE_CHOICES if l['id'] == self.selected_language), 'tr_TR.UTF-8')})",
-                    f"Saat Dilimi / Klavye: {self.timezone_cb.currentText()} / {self.keymap_cb.currentText()}",
+                    f"Saat Dilimi / Klavye: {self.timezone_cb.currentText()} (RTC: {rtc_mode}) / {self.keymap_cb.currentText()}",
                 ],
             ),
             (
@@ -3450,24 +5189,86 @@ class MelesInstaller(QMainWindow):
     # --------------------------------------------------------------------------
     # GEZİNTİ, DOĞRULAMA VE AKSİYONLAR
     # --------------------------------------------------------------------------
+    def _active_indices(self):
+        if self.simple_mode:
+            return list(SIMPLE_STEP_INDICES)
+        return list(range(len(STEPS)))
+
+    def _apply_mode_state(self):
+        active = self._active_indices()
+        active_set = set(active)
+        for i, btn in enumerate(self.sidebar_buttons):
+            btn.setVisible(i in active_set)
+        if hasattr(self, "simple_prefs_card"):
+            self.simple_prefs_card.setVisible(self.simple_mode)
+        for w in self.adv_widgets:
+            if w is not None:
+                w.setVisible(not self.simple_mode)
+        if hasattr(self, "partition_mode_cb"):
+            if self.simple_mode:
+                if self._partition_mode() in ("manual", "dual"):
+                    idx = self.partition_mode_cb.findData("auto")
+                    if idx >= 0:
+                        self.partition_mode_cb.setCurrentIndex(idx)
+                if hasattr(self, "manual_part_panel"):
+                    self.manual_part_panel.setVisible(False)
+                if hasattr(self, "dual_part_panel"):
+                    self.dual_part_panel.setVisible(False)
+            else:
+                self._on_partition_mode_changed()
+        for btn, checked in (
+            (getattr(self, "mode_basit_btn", None), self.simple_mode),
+            (getattr(self, "mode_uzman_btn", None), not self.simple_mode),
+        ):
+            if btn is not None:
+                btn.blockSignals(True)
+                btn.setChecked(checked)
+                btn.blockSignals(False)
+
+    def _on_mode_selected(self, mode: str):
+        if self.install_running:
+            self._apply_mode_state()
+            return
+        simple = mode == "basit"
+        if simple == self.simple_mode:
+            self._apply_mode_state()
+            return
+        self.simple_mode = simple
+        active = self._active_indices()
+        if self.current_step in active:
+            target = self.current_step
+        else:
+            target = min(active, key=lambda i: abs(i - self.current_step))
+        self.max_visited_step = target
+        self._apply_mode_state()
+        self.show_step(target)
+
     def show_step(self, index: int):
         if not (0 <= index < len(STEPS)):
             return
+        active = self._active_indices()
+        if index not in active:
+            index = min(active, key=lambda i: abs(i - index))
         self.current_step = index
         self.max_visited_step = max(self.max_visited_step, index)
         key, _ = STEPS[index]
         self.stack.setCurrentIndex(index)
 
+        pos = active.index(index)
         title, sub = self.step_meta.get(key, ("", ""))
-        self.header_badge.setText(f"ADIM {index + 1} / {len(STEPS)}")
+        self.header_badge.setText(f"ADIM {pos + 1} / {len(active)}")
         self.header_title.setText(title)
         self.header_subtitle.setText(sub)
 
         for i, btn in enumerate(self.sidebar_buttons):
-            prefix = "✓" if i < index else f"{i + 1}."
+            if i not in active:
+                btn.setVisible(False)
+                continue
+            apos = active.index(i)
+            prefix = "•" if apos < pos else f"{apos + 1}."
             btn.setText(f"  {prefix}  {STEPS[i][1]}")
             btn.setProperty("active", i == index)
-            btn.setProperty("done", i < index)
+            btn.setProperty("done", apos < pos)
             btn.style().unpolish(btn)
             btn.style().polish(btn)
 
@@ -3476,12 +5277,12 @@ class MelesInstaller(QMainWindow):
         elif key == "ozellestirme":
             self._refresh_tweak_summary()
 
-        self.btn_back.setEnabled(index > 0 and not self.install_running and key != "bitis")
+        self.btn_back.setEnabled(pos > 0 and not self.install_running and key != "bitis")
         self.btn_cancel.setEnabled(not self.install_running)
 
         if key == "ozet":
             self.btn_next.setEnabled(True)
-            self.btn_next.setText("Kurulumu Başlat 🚀")
+            self.btn_next.setText("Kurulumu Başlat")
         elif key == "kurulum":
             self.btn_next.setEnabled(self.install_done)
             self.btn_next.setText("İleri →" if self.install_done else "Kuruluyor...")
@@ -3489,7 +5290,7 @@ class MelesInstaller(QMainWindow):
                 self.start_kurulum()
         elif key == "bitis":
             self.btn_next.setEnabled(False)
-            self.btn_next.setText("Tamamlandı ✓")
+            self.btn_next.setText("Tamamlandı")
         else:
             self.btn_next.setEnabled(True)
             self.btn_next.setText("İleri →")
@@ -3497,12 +5298,18 @@ class MelesInstaller(QMainWindow):
     def on_sidebar_click(self, row: int):
         if self.install_running:
             return
+        if row not in self._active_indices():
+            return
         if row <= self.max_visited_step:
             self.show_step(row)
 
     def prev_step(self):
-        if self.current_step > 0 and not self.install_running:
-            self.show_step(self.current_step - 1)
+        if self.install_running:
+            return
+        active = self._active_indices()
+        pos = active.index(self.current_step) if self.current_step in active else 0
+        if pos > 0:
+            self.show_step(active[pos - 1])
 
     def _validate_current_step(self) -> bool:
         key, _ = STEPS[self.current_step]
@@ -3527,27 +5334,118 @@ class MelesInstaller(QMainWindow):
             if p1 != p2:
                 QMessageBox.warning(self, "Şifre Uyuşmazlığı", "Girdiğiniz şifreler eşleşmiyor.")
                 return False
-            if not p1 and self.env["live_squashfs"] and self.partition_mode_cb.currentIndex() == 0:
+            if not p1 and self.env["live_squashfs"] and self._partition_mode() != "sim":
                 QMessageBox.warning(self, "Şifre Gerekli", "Gerçek kurulum için bir kullanıcı şifresi belirleyin.")
                 return False
-        if key == "disk" and not self.disks:
-            QMessageBox.warning(
-                self,
-                "Hedef Disk Bulunamadı",
-                "Canlı USB dışında kurulum yapılabilecek bir disk bulunamadı. "
-                "Gerçek kurulum için dahili bir disk gereklidir.",
-            )
-            return False
+        if key == "disk":
+            if not self.disks:
+                QMessageBox.warning(
+                    self,
+                    "Hedef Disk Bulunamadı",
+                    "Canlı USB dışında kurulum yapılabilecek bir disk bulunamadı. "
+                    "Gerçek kurulum için dahili bir disk gereklidir.",
+                )
+                return False
+            if self._partition_mode() == "manual":
+                m_root = self.manual_root_cb.currentData() or ""
+                m_efi = self.manual_efi_cb.currentData() or ""
+                m_home = self.manual_home_cb.currentData() or ""
+                m_swap = self.manual_swap_cb.currentData() or ""
+                if not m_root:
+                    QMessageBox.warning(
+                        self,
+                        "Kök Bölüm Gerekli",
+                        "Elle bölümleme modunda bir kök bölümü (/) seçmelisiniz.",
+                    )
+                    return False
+                chosen = [p for p in (m_root, m_efi, m_home, m_swap) if p]
+                if len(chosen) != len(set(chosen)):
+                    QMessageBox.warning(
+                        self,
+                        "Çakışan Bölüm Seçimi",
+                        "Aynı disk bölümü birden fazla bağlama noktasına (/, /boot/efi, /home, swap) atanamaz.",
+                    )
+                    return False
+                if self.env["uefi"] and not m_efi:
+                    ans = QMessageBox.warning(
+                        self,
+                        "EFI Bölümü Seçilmedi",
+                        "Sistem UEFI modunda başlatıldı ancak /boot/efi bölümü seçilmedi. "
+                        "UEFI önyükleme için bir EFI bölümü gerekir. Yine de devam edilsin mi?",
+                        QMessageBox.Yes | QMessageBox.No,
+                        QMessageBox.No,
+                    )
+                    if ans != QMessageBox.Yes:
+                        return False
+            elif self._partition_mode() == "dual":
+                plan = self._dual_compute_plan()
+                if not plan.get("ok"):
+                    QMessageBox.warning(
+                        self,
+                        "Yan Yana Kurulum Planı Geçersiz",
+                        plan.get("error", "Yan yana kurulum planı hesaplanamadı."),
+                    )
+                    return False
         if key == "ozet":
+            self._sync_live_squashfs_state()
             if not self.confirm_install_cb.isChecked():
                 QMessageBox.warning(self, "Onay", "Kurulumu başlatmak için onay kutusunu işaretleyin.")
                 return False
-            sim_only = (self.partition_mode_cb.currentIndex() == 1) or (not self.env["live_squashfs"])
+            sim_only = (self._partition_mode() == "sim") or (not self.env["live_squashfs"])
             if not sim_only:
+                if self._partition_mode() == "manual":
+                    m_root = self.manual_root_cb.currentData() or ""
+                    m_efi = self.manual_efi_cb.currentData() or ""
+                    m_home = self.manual_home_cb.currentData() or ""
+                    m_swap = self.manual_swap_cb.currentData() or ""
+                    d_root = self._planned_label(m_root) if str(m_root).startswith("planned:") else m_root
+                    d_efi = self._planned_label(m_efi) if str(m_efi).startswith("planned:") else m_efi
+                    d_home = self._planned_label(m_home) if str(m_home).startswith("planned:") else m_home
+                    d_swap = self._planned_label(m_swap) if str(m_swap).startswith("planned:") else m_swap
+                    msg_confirm = (
+                        f"Elle bölümleme ile kurulum başlatılacak:\n"
+                        f"• / : {d_root}" + (" (ext4 biçimlendirilecek)" if self.manual_format_root_cb.isChecked() else "") + "\n"
+                        + (f"• /boot/efi : {d_efi}" + (" (FAT32 biçimlendirilecek)" if self.manual_format_efi_cb.isChecked() else "") + "\n" if m_efi else "")
+                        + (f"• /home : {d_home}" + (" (ext4 biçimlendirilecek)" if self.manual_format_home_cb.isChecked() else "") + "\n" if m_home else "")
+                        + (f"• swap : {d_swap}\n" if m_swap else "")
+                        + "\nDevam edilsin mi?"
+                    )
+                elif self._partition_mode() == "dual":
+                    plan = self._dual_compute_plan()
+                    if not plan.get("ok"):
+                        QMessageBox.warning(
+                            self,
+                            "Yan Yana Kurulum Planı Geçersiz",
+                            plan.get("error", "Yan yana kurulum planı hesaplanamadı."),
+                        )
+                        return False
+                    other = (self.dual_other_cb.currentData() or "") if hasattr(self, "dual_other_cb") else ""
+                    hide_on = bool(getattr(self, "dual_hide_cb", None) and self.dual_hide_cb.isChecked())
+                    remaining_bytes = max(
+                        0,
+                        int(plan.get("free_mib", 0)) * 1024 * 1024
+                        - sum(int(p.get("size_bytes") or 0) for p in plan.get("plan", [])),
+                    )
+                    msg_confirm = (
+                        f"Özel alan kurulumu başlatılacak:\n"
+                        f"• Meles OS hedef diski: {self.selected_disk}\n"
+                        f"• Yeni bölümler: {plan['bios']['size_str']} BIOS önyükleme (GRUB) + {plan['efi']['size_str']} EFI (FAT32) + "
+                        f"{plan['root']['size_str']} Kök (ext4) — "
+                        f"yalnızca bu yeni bölümler biçimlendirilir\n"
+                        f"• Mevcut bölümler ve veriler korunur; kalan boş alan ({format_bytes(remaining_bytes)}) bölümlenmez ve kurulan sistemde görünmez\n"
+                        f"• Hedef diskteki mevcut veri bölümleri kurulan sistemden "
+                        f"{'gizlenecek (veriler silinmez)' if hide_on else 'gizlenmeyecek (görünür/bağlanabilir kalır)'}\n"
+                        f"• Korunacak diğer disk: {other or 'Yok'} (biçimlendirilmez, bölümlenmez)\n"
+                        f"• GRUB menüsü: {'Diğer işletim sistemi eklenecek' if getattr(self, 'dual_show_other_cb', None) and self.dual_show_other_cb.isChecked() else 'Yalnızca Meles OS'}\n"
+                        + ("• Meles OS firmware (UEFI) başlatma sırasının başına alınacak\n" if getattr(self, 'dual_priority_cb', None) and self.dual_priority_cb.isChecked() else "")
+                        + "\nDevam edilsin mi?"
+                    )
+                else:
+                    msg_confirm = f"{self.selected_disk} diski tamamen biçimlendirilip Meles OS kurulacak. Devam edilsin mi?"
                 ans = QMessageBox.warning(
                     self,
                     "Son Disk Onayı",
-                    f"{self.selected_disk} diski tamamen biçimlendirilip Meles OS kurulacak. Devam edilsin mi?",
+                    msg_confirm,
                     QMessageBox.Yes | QMessageBox.No,
                     QMessageBox.No,
                 )
@@ -3564,19 +5462,20 @@ class MelesInstaller(QMainWindow):
             return
         if not self._validate_current_step():
             return
-        if self.current_step < len(STEPS) - 1:
-            self.show_step(self.current_step + 1)
+        active = self._active_indices()
+        if self.current_step in active:
+            pos = active.index(self.current_step)
+            if pos < len(active) - 1:
+                self.show_step(active[pos + 1])
 
     def start_kurulum(self):
         # Re-check the live image right before installing.  This catches media
         # that is mounted slightly after the UI starts and avoids a silent
         # fallback to the simulation on a real boot-menu installation.
-        live_now = find_live_squashfs()
-        if live_now:
-            self.env["live_squashfs"] = live_now
+        self._sync_live_squashfs_state()
         backend = find_backend_script()
 
-        sim_only = (self.partition_mode_cb.currentIndex() == 1) or (not self.env["live_squashfs"])
+        sim_only = (self._partition_mode() == "sim") or (not self.env["live_squashfs"])
         if self.boot_mode and (sim_only or not backend):
             self.install_running = False
             self.install_done = False
@@ -3598,19 +5497,34 @@ class MelesInstaller(QMainWindow):
             self.status_label.setText("Kurulum başlatılamadı")
             return
 
-        if not self.boot_mode and not self.env["live_squashfs"]:
+        if not self.boot_mode and sim_only:
+            if not self.env["live_squashfs"]:
+                sim_warn = (
+                    "Gerçek kurulum için gerekli canlı sistem görüntüsü "
+                    "(filesystem.squashfs) bulunamadı.\n\n"
+                    "Bu durumda yalnızca TEST/SİMÜLASYON çalışır: hiçbir disk bölümlenmez, "
+                    "hiçbir dosya yazılmaz ve GRUB kurulmaz.\n\n"
+                    "Yine de test modunu başlatmak istiyor musunuz?"
+                )
+            else:
+                sim_warn = (
+                    "Bölümleme stratejisi olarak TEST/SİMÜLASYON modu seçili.\n\n"
+                    "Bu modda hiçbir disk bölümlenmez, hiçbir dosya yazılmaz ve GRUB kurulmaz. "
+                    "Gerçek kurulum yapmak için 'Hayır' deyip Disk Seçimi adımında "
+                    "'Tüm Diski Sil ve Meles OS Kur' veya 'Yan Yana / Elle' seçeneğini seçin.\n\n"
+                    "Yine de diske yazmayan test modunu başlatmak istiyor musunuz?"
+                )
             reply = QMessageBox.warning(
                 self,
-                "Canlı ISO Görüntüsü Bulunamadı",
-                "Gerçek kurulum için gerekli canlı sistem görüntüsü "
-                "(filesystem.squashfs) bulunamadı.\n\n"
-                "Bu durumda yalnızca TEST/SİMÜLASYON çalışır: hiçbir disk bölümlenmez, "
-                "hiçbir dosya yazılmaz ve GRUB kurulmaz.\n\n"
-                "Yine de test modunu başlatmak istiyor musunuz?",
+                "Test / Simülasyon Modu Uyarısı",
+                sim_warn,
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )
             if reply != QMessageBox.Yes:
+                self.btn_back.setEnabled(True)
+                self.btn_next.setEnabled(True)
+                self.btn_next.setText("Kurulumu Başlat")
                 self.status_label.setText("Kurulum başlatılmadı")
                 return
 
@@ -3626,6 +5540,21 @@ class MelesInstaller(QMainWindow):
             )
             self.status_label.setText("Kurulum başlatılamadı")
             return
+
+        ui_part_mode = self._partition_mode()
+        dual_plan = None
+        if not sim_only and ui_part_mode == "dual":
+            dual_plan = self._dual_compute_plan()
+            if not dual_plan.get("ok"):
+                self.install_running = False
+                self.install_done = False
+                QMessageBox.critical(
+                    self,
+                    "Yan Yana Kurulum Planı Geçersiz",
+                    dual_plan.get("error", "Yan yana kurulum planı hesaplanamadı."),
+                )
+                self.status_label.setText("Kurulum başlatılamadı")
+                return
 
         self.install_running = True
         self.install_done = False
@@ -3648,6 +5577,36 @@ class MelesInstaller(QMainWindow):
         # boşluklardan ayırıp tekrarları kaldırıyoruz.
         pkgs = list(dict.fromkeys(p for item in raw_pkgs for p in str(item).split() if p))
 
+        manual_root_val = (self.manual_root_cb.currentData() or "") if hasattr(self, "manual_root_cb") else ""
+        manual_format_root_val = self.manual_format_root_cb.isChecked() if hasattr(self, "manual_format_root_cb") else True
+        manual_efi_val = (self.manual_efi_cb.currentData() or "") if hasattr(self, "manual_efi_cb") else ""
+        manual_format_efi_val = self.manual_format_efi_cb.isChecked() if hasattr(self, "manual_format_efi_cb") else False
+        manual_home_val = (self.manual_home_cb.currentData() or "") if hasattr(self, "manual_home_cb") else ""
+        manual_format_home_val = self.manual_format_home_cb.isChecked() if hasattr(self, "manual_format_home_cb") else False
+        manual_swap_val = (self.manual_swap_cb.currentData() or "") if hasattr(self, "manual_swap_cb") else ""
+        manual_plan_spec_val = ";".join(
+            f"{p['id']}|{p['disk']}|{p['start_mib']}|{p['end_mib']}|{p['role']}|{p['fstype']}"
+            for p in self.planned_partitions
+        )
+        if ui_part_mode == "dual" and dual_plan and dual_plan.get("ok"):
+            # Yan yana modda backend'e elle bölümleme + planlı yeni bölümler iletilir;
+            # mevcut bölümlere ve diğer diske dokunulmaz.
+            manual_root_val = dual_plan["root"]["id"]
+            manual_format_root_val = True
+            manual_efi_val = dual_plan["efi"]["id"]
+            manual_format_efi_val = True
+            manual_home_val = ""
+            manual_format_home_val = False
+            manual_swap_val = ""
+            manual_plan_spec_val = ";".join(
+                f"{p['id']}|{p['disk']}|{p['start_mib']}|{p['end_mib']}|{p['role']}|{p['fstype']}"
+                for p in dual_plan["plan"]
+            )
+
+        launch_partition_mode = ui_part_mode
+        if ui_part_mode == "dual":
+            launch_partition_mode = "manual"
+
         cfg = {
             "live_squashfs": self.env["live_squashfs"],
             "simulation_only": sim_only,
@@ -3667,6 +5626,40 @@ class MelesInstaller(QMainWindow):
             "timezone": self.timezone_cb.currentText(),
             "keymap": self.keymap_cb.currentText(),
             "dil": self.selected_language,
+            "utc_rtc": self.utc_rtc_cb.isChecked() if hasattr(self, "utc_rtc_cb") else True,
+            "partition_mode": launch_partition_mode,
+            "ui_partition_mode": ui_part_mode,
+            "manual_root": manual_root_val,
+            "manual_format_root": manual_format_root_val,
+            "manual_efi": manual_efi_val,
+            "manual_format_efi": manual_format_efi_val,
+            "manual_home": manual_home_val,
+            "manual_format_home": manual_format_home_val,
+            "manual_swap": manual_swap_val,
+            "planned_partitions": list(self.planned_partitions),
+            "manual_plan_spec": manual_plan_spec_val,
+            "dual_mode": ui_part_mode == "dual",
+            "dual_other_disk": (
+                (self.dual_other_cb.currentData() or "")
+                if ui_part_mode == "dual" and hasattr(self, "dual_other_cb")
+                else ""
+            ),
+            "dual_show_other": (
+                self.dual_show_other_cb.isChecked()
+                if ui_part_mode == "dual" and hasattr(self, "dual_show_other_cb")
+                else True
+            ),
+            "dual_prioritize": (
+                self.dual_priority_cb.isChecked()
+                if ui_part_mode == "dual" and hasattr(self, "dual_priority_cb")
+                else True
+            ),
+            "dual_hide_existing": (
+                self.dual_hide_cb.isChecked()
+                if ui_part_mode == "dual" and hasattr(self, "dual_hide_cb")
+                else False
+            ),
+            "dual_plan": list(dual_plan["plan"]) if (ui_part_mode == "dual" and dual_plan and dual_plan.get("ok")) else [],
         }
 
         self.worker = InstallWorker(cfg)
@@ -3695,11 +5688,13 @@ class MelesInstaller(QMainWindow):
                 self.finish_title.setText("Test Modu Tamamlandı — Diske Yazma Yapılmadı")
                 self.log_text.append(f"[TEST MODU] {msg}")
             else:
-                media_status = self._prepare_media_for_reboot(auto_eject=True)
+                # Kurulum biter bitmez canlı ISO'yu çıkarmak (toram yoksa) SquashFS
+                # I/O hatasıyla siyah ekrana ve reboot kilitlenmesine yol açar.
+                media_status = self._prepare_media_for_reboot(auto_eject=self._is_toram_boot())
                 if media_status.get("ejected") and not media_status.get("risk", True):
                     self.status_label.setText("Tamamlandı! Optik kurulum medyası çıkarıldı.")
                 else:
-                    self.status_label.setText("Tamamlandı!")
+                    self.status_label.setText("Tamamlandı! Yeniden başlatmaya hazır.")
                 self.finish_title.setText("Meles OS Başarıyla Kuruldu!")
                 self.log_text.append(f"[BAŞARILI] {msg}")
                 msg = f"{msg}\n\nKurulum günlüğü: /var/log/meles-kurulum.log"
@@ -3786,14 +5781,8 @@ class MelesInstaller(QMainWindow):
             "Bilgisayarı şimdi yeniden başlatmak istediğinize emin misiniz?",
         ):
             return
-        for cmd in (["systemctl", "reboot"], ["reboot"]):
-            if shutil.which(cmd[0]):
-                try:
-                    subprocess.Popen(cmd)
-                    return
-                except OSError:
-                    pass
-        QMessageBox.warning(self, "Uyarı", "Sistem yeniden başlatma komutu yetki gerektirebilir.")
+        if not self._execute_power_action("reboot"):
+            QMessageBox.warning(self, "Uyarı", "Sistem yeniden başlatma komutu yetki gerektirebilir.")
 
     def do_shutdown(self):
         if self.boot_mode:
@@ -3805,14 +5794,8 @@ class MelesInstaller(QMainWindow):
             "Bilgisayarı şimdi kapatmak istediğinize emin misiniz?",
         ):
             return
-        for cmd in (["systemctl", "poweroff"], ["poweroff"]):
-            if shutil.which(cmd[0]):
-                try:
-                    subprocess.Popen(cmd)
-                    return
-                except OSError:
-                    pass
-        QMessageBox.warning(self, "Uyarı", "Sistem kapatma komutu yetki gerektirebilir.")
+        if not self._execute_power_action("shutdown"):
+            QMessageBox.warning(self, "Uyarı", "Sistem kapatma komutu yetki gerektirebilir.")
 
     def _apply_boot_stylesheet(self):
         self.setStyleSheet(

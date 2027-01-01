@@ -103,7 +103,7 @@ class MelesControlCenter(QMainWindow):
 
         sidebar_layout.addStretch()
         
-        version_label = QLabel("v2026.08\nMeles Core Engine")
+        version_label = QLabel("Meles OS 26S03")
         version_label.setObjectName("VersionText")
         version_label.setAlignment(Qt.AlignCenter)
         sidebar_layout.addWidget(version_label)
@@ -120,7 +120,7 @@ class MelesControlCenter(QMainWindow):
 
         self.pages.addWidget(self.create_page("Temalar ve Görünüm", 
             "Meles OS masaüstü ortamını özelleştirin.",
-            [("Gelişmiş Tema ve Renk Motoru", "--advanced-theme"),
+            [("Tema ve Renk Ayarları", "--advanced-theme"),
              ("Buton Düzeni ve İkon Paketi", "--set-theme"),
              ("Görev Çubuğu Ayarları", "--set-panel"),
              ("Yazı Tipi ve Sistem Ölçeklemesi", "--font-scale")]))
@@ -130,12 +130,12 @@ class MelesControlCenter(QMainWindow):
             [("Ağ Bağlantılarını ve DNS'i Sıfırla", "--net-reset"),
              ("Güvenlik Duvarı (UFW) Aç / Kapat", "--fw-toggle")]))
 
-        self.pages.addWidget(self.create_page("Uygulama İzinleri", 
+        self.pages.addWidget(self.create_page("Uygulama Yönetimi", 
             "Yüklü paketleri ve sistem bileşenlerini yönetin.",
             [("Tüm Uygulamaları Yönet (Dondur/Kaldır)", "--all-apps"),
              ("Meles Özel Araçlarını Yönet", "--remove-meles-apps")]))
 
-        self.pages.addWidget(self.create_page("Performans Motoru", 
+        self.pages.addWidget(self.create_page("Performans Ayarları", 
             "İşlemci ve bellek kaynaklarını yönetin.",
             [("İşlemci Güç Modunu Ayarla", "--perf-mode"),
              ("RAM ve Önbelleği Temizle", "--clear-ram"),

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Meles Merkez - Meles OS uygulama başlatıcı ve arama merkezi."""
 import configparser
+import importlib.util
 import os
 import re
 import shlex
@@ -16,7 +17,6 @@ from PyQt5.QtGui import (
     QColor,
     QFont,
     QIcon,
-    QLinearGradient,
     QPainter,
     QPalette,
     QPen,
@@ -73,24 +73,27 @@ APPLICATIONS_DIRS = (
 CATEGORY_FILTERS = (
     "Tümü",
     "Meles Uygulamaları",
+    "Ayarlar ve Seçenekler",
     "Oyun",
     "Ofis ve Öğrenci",
     "Yazılım Geliştirme",
+    "İnternet",
+    "Medya ve Grafik",
     "Siber Güvenlik",
     "Başlangıç ve Rehber",
     "Sistem ve Güncellemeler",
+    "Diğer Uygulamalar",
 )
 
 DESKTOP_CATEGORIES = {
     "Meles_Merkez.desktop": "Meles Uygulamaları",
+    "Meles_Ayarlar.desktop": "Meles Uygulamaları",
     "Meles_Kisisel_Klasor.desktop": "Meles Uygulamaları",
     "Kurtarma_Menusu_Test.desktop": "Sistem ve Güncellemeler",
     "Meles_Surucu_Merkezi.desktop": "Meles Uygulamaları",
     "Meles_Kontrol_Merkezi.desktop": "Meles Uygulamaları",
     "steam.desktop": "Oyun",
     "net.lutris.Lutris.desktop": "Oyun",
-    "com.heroicgameslauncher.hgl.desktop": "Oyun",
-    "Meles_Heroic.desktop": "Oyun",
     "Meles_Ilk_Acilis.desktop": "Başlangıç ve Rehber",
     "Meles_Guncelleme_Merkezi.desktop": "Sistem ve Güncellemeler",
     "Meles_Paket_Guncelleme.desktop": "Sistem ve Güncellemeler",
@@ -100,6 +103,11 @@ DESKTOP_CATEGORIES = {
     "Meles_Sistem_Onarim.desktop": "Sistem ve Güncellemeler",
     "Meles_Tasking.desktop": "Sistem ve Güncellemeler",
     "Meles_Ekran_Alintisi.desktop": "Sistem ve Güncellemeler",
+    "Meles_Arac_Kutusu.desktop": "Sistem ve Güncellemeler",
+    "Meles_USB_Yazici.desktop": "Meles Uygulamaları",
+    "Meles_Flutbox_Panel.desktop": "Sistem ve Güncellemeler",
+    "Meles_Ince_Ayar.desktop": "Meles Uygulamaları",
+    "Meles_Sistem_Turu.desktop": "Başlangıç ve Rehber",
     "Firefox.desktop": "Ofis ve Öğrenci",
     "firefox-esr.desktop": "Ofis ve Öğrenci",
     "libreoffice-startcenter.desktop": "Ofis ve Öğrenci",
@@ -144,26 +152,67 @@ MELES_APP_BADGES = {
     "Meles_Ekran_Alintisi": ("E", "#ec4899"),
     "Meles_Karsilama": ("M", "#38bdf8"),
     "Meles_Gelismis_Ayarlar": ("A", "#94a3b8"),
+    "Meles_Ayarlar": ("A", "#38bdf8"),
     "Meles_Cihaz_Baglanti_Merkezi": ("B", "#2dd4bf"),
     "Meles_Browser": ("B", "#fb7185"),
     "Kurtarma_Menusu_Test": ("R", "#c084fc"),
-    "Meles_Suite": ("S", "#a78bfa"),
-    "Meles_App": ("A", "#f472b6"),
+    "Meles_Ince_Ayar": ("I", "#38bdf8"),
+    "Meles_Sistem_Turu": ("T", "#818cf8"),
     "Meles_Turbo": ("T", "#facc15"),
     "meles-exe-runner": ("E", "#f97316"),
+    "Meles_Arac_Kutusu": ("A", "#10b981"),
+    "Meles_Flutbox_Panel": ("F", "#38bdf8"),
+    "Meles_USB_Yazici": ("U", "#f97316"),
 }
 
 CATEGORY_COLORS = {
+    "Ayarlar ve Seçenekler": "#38bdf8",
     "Oyun": "#f97316",
     "Ofis ve Öğrenci": "#3b82f6",
     "Yazılım Geliştirme": "#8b5cf6",
+    "İnternet": "#22d3ee",
+    "Medya ve Grafik": "#f472b6",
     "Siber Güvenlik": "#ef4444",
     "Başlangıç ve Rehber": "#8b5cf6",
     "Sistem ve Güncellemeler": "#0ea5e9",
+    "Diğer Uygulamalar": "#94a3b8",
 }
+
+# Diğer masaüstü uygulamalarını .desktop Categories alanından kategoriye eşle.
+DESKTOP_CATEGORY_MAP = {
+    "Game": "Oyun",
+    "Office": "Ofis ve Öğrenci",
+    "Education": "Ofis ve Öğrenci",
+    "Science": "Ofis ve Öğrenci",
+    "Math": "Ofis ve Öğrenci",
+    "Development": "Yazılım Geliştirme",
+    "IDE": "Yazılım Geliştirme",
+    "Security": "Siber Güvenlik",
+    "Network": "İnternet",
+    "Internet": "İnternet",
+    "AudioVideo": "Medya ve Grafik",
+    "Audio": "Medya ve Grafik",
+    "Video": "Medya ve Grafik",
+    "Graphics": "Medya ve Grafik",
+    "Photography": "Medya ve Grafik",
+    "Settings": "Sistem ve Güncellemeler",
+    "System": "Sistem ve Güncellemeler",
+    "Utility": "Sistem ve Güncellemeler",
+    "PackageManager": "Sistem ve Güncellemeler",
+}
+DESKTOP_CATEGORY_PRIORITY = (
+    "Oyun",
+    "Siber Güvenlik",
+    "Yazılım Geliştirme",
+    "Ofis ve Öğrenci",
+    "İnternet",
+    "Medya ve Grafik",
+    "Sistem ve Güncellemeler",
+)
 
 # Meles araçları tercih sırası (en çok kullanılan önce, listedeki en üstte)
 APP_ORDER = {
+    "Meles_Ayarlar": -1,
     "Meles_Kisisel_Klasor": 0,
     "Meles_Surucu_Merkezi": 1,
     "Meles_Surucu_Kurucu": 1,
@@ -175,7 +224,45 @@ APP_ORDER = {
     "Meles_Guncelleme_Merkezi": 5,
     "Meles_Paket_Guncelleme": 6,
     "Kurtarma_Menusu_Test": 7,
+    "Meles_Arac_Kutusu": 8,
+    "Meles_Flutbox_Panel": 9,
+    "Meles_USB_Yazici": 10,
 }
+
+# Menüde tek kanonik giriş kuralı: Meles Ayarlar bu araçların tümünü kartları
+# üzerinden açar. Eski kurulumlardan kalan .desktop kopyaları da Meles Merkez'de
+# gösterilmez; böylece aynı araç iki-üç kez listelenmez.
+HIDDEN_DESKTOP_IDS = frozenset({
+    "Meles_Ayarlar.desktop",  # sanal 'Meles Ayarlar' girişi kullanılır
+    "Meles_Gelismis_Ayarlar.desktop",
+    "Meles_Ince_Ayar.desktop",
+    "Meles_Kontrol_Merkezi.desktop",
+    "Meles_Arac_Kutusu.desktop",
+    "Meles_Flutbox_Panel.desktop",
+    "Kurtarma_Menusu_Test.desktop",
+    "Meles_Paket_Guncelleme.desktop",
+    "Meles_Paket_Yukleyici.desktop",
+})
+
+# Meles Ayarlar kartlarından, menüde zaten kendi .desktop girişi bulunan bir
+# uygulamayla birebir örtüşenleri atla (her uygulama/araç tek kez görünür).
+DUPLICATE_SETTING_IDS = frozenset({
+    "uygulamalar_merkez",     # Meles Merkez'in kendisi
+    "guncelleme_meles",       # Meles Güncelleme Merkezi
+    "sistem_guncelleme",      # Meles Güncelleme Merkezi (Güncellemeler kartı)
+    "guvenlik_guncelleme",    # Meles Güncelleme Merkezi (Güvenlik Güncellemeleri)
+    "sistem_donanim",         # Meles Sürücü Kurma Merkezi / Kontrol Merkezi
+    "gelismis_tur",           # Meles Sistem Turu
+    "bluetooth_telefon",      # Telefon Bağlantısı
+    "kisisel_ekran_alintisi", # Hızlı Ekran Alıntısı
+    "sistem_yedek",           # Meles Yedekleme
+    "depolama_yedek",         # Meles Yedekleme
+    "sistem_onarim",          # Meles Sistem Onarımı
+    "guncelleme_onarim",      # Meles Sistem Onarımı
+    "oyun_turbo",             # Meles Turbo
+    "guc_turbo",              # Meles Turbo
+    "depolama_usb",           # Meles USB Yazıcı
+})
 
 
 def normalize_search(text):
@@ -190,6 +277,95 @@ def normalize_search(text):
     text = unicodedata.normalize("NFKD", text)
     text = text.encode("ascii", "ignore").decode("ascii")
     return text.casefold()
+
+
+def action_signature(groups):
+    """Meles Ayarlar kartlarının aksiyon adaylarından tekilleştirme imzası."""
+    signature = []
+    for group in groups or []:
+        if isinstance(group, str):
+            group = [group]
+        tokens = set()
+        for key in group or []:
+            low = str(key or "").strip().lower()
+            if not low:
+                continue
+            tokens.add(low)
+            tokens.add(os.path.basename(low))
+        if tokens:
+            signature.append(tuple(sorted(tokens)))
+    return tuple(signature)
+
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+
+
+def _load_setting_catalog():
+    """Meles Ayarlar uygulamasındaki tüm ayar/seçenek kartlarını yükler."""
+    candidates = [
+        SCRIPT_DIR / "meles_ayarlar.py",
+        SCRIPT_DIR.parent / "meles_ayarlar.py",
+        Path("/usr/local/bin/meles_ayarlar.py"),
+    ]
+    import json
+
+    existing = []
+    seen = set()
+    for candidate in candidates:
+        try:
+            key = str(candidate.resolve())
+        except OSError:
+            key = str(candidate)
+        if key in seen:
+            continue
+        seen.add(key)
+        if not candidate.is_file():
+            continue
+        existing.append(candidate)
+        try:
+            with candidate.open("rb") as handle:
+                head = handle.read(4)
+            if head == b"\x7fELF":
+                continue
+            spec = importlib.util.spec_from_file_location("meles_ayarlar", candidate)
+            if spec is None or spec.loader is None:
+                continue
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            catalog = getattr(module, "SETTING_CATALOG", None)
+            if catalog:
+                return list(catalog)
+        except Exception:
+            continue
+    # Derlenmiş (ELF) kurulumlarda katalogu komut satırından JSON olarak al.
+    for candidate in existing:
+        try:
+            with candidate.open("rb") as handle:
+                is_elf = handle.read(4) == b"\x7fELF"
+        except OSError:
+            continue
+        cmd = [str(candidate)] if is_elf else [sys.executable or "python3", str(candidate)]
+        try:
+            result = subprocess.run(
+                [*cmd, "--katalog-json"],
+                capture_output=True,
+                text=True,
+                timeout=8,
+            )
+        except Exception:
+            continue
+        if result.returncode != 0 or not result.stdout.strip():
+            continue
+        try:
+            data = json.loads(result.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            continue
+        if isinstance(data, list) and data:
+            return data
+    return []
+
+
+SETTING_CATALOG = _load_setting_catalog()
 
 
 def _localized(entry, key, default=""):
@@ -223,9 +399,28 @@ class AppEntry:
         "exec_line",
         "try_exec",
         "terminal",
+        "setting_id",
+        "setting_page",
+        "search_keywords",
     )
 
-    def __init__(self, app_id, desktop_id, path, name, comment, icon, category, order, exec_line, try_exec, terminal):
+    def __init__(
+        self,
+        app_id,
+        desktop_id,
+        path,
+        name,
+        comment,
+        icon,
+        category,
+        order,
+        exec_line,
+        try_exec,
+        terminal,
+        setting_id=None,
+        setting_page=None,
+        search_keywords="",
+    ):
         self.app_id = app_id
         self.desktop_id = desktop_id
         self.path = path
@@ -237,10 +432,23 @@ class AppEntry:
         self.exec_line = exec_line
         self.try_exec = try_exec
         self.terminal = terminal
+        self.setting_id = setting_id
+        self.setting_page = setting_page
+        self.search_keywords = search_keywords
 
     @property
     def search_text(self):
-        return normalize_search(" ".join((self.name, self.comment, self.category, self.app_id)))
+        return normalize_search(
+            " ".join(
+                (
+                    self.name,
+                    self.comment,
+                    self.category,
+                    self.app_id,
+                    self.search_keywords,
+                )
+            )
+        )
 
 
 class AppItem(QListWidgetItem):
@@ -299,7 +507,7 @@ class AppRow(QWidget):
 
 
 class MelesCenter(QMainWindow):
-    def __init__(self):
+    def __init__(self, start_category=None, start_search=None):
         super().__init__()
         apply_dark_palette()
         self._configure_icon_theme()
@@ -319,7 +527,7 @@ class MelesCenter(QMainWindow):
 
         heading = QLabel("MELES MERKEZ")
         heading.setObjectName("heading")
-        subtitle = QLabel("Meles uygulamalarına tek yerden erişin; arayın, seçin ve açın")
+        subtitle = QLabel("Tüm uygulamalar, ayarlar ve seçenekler tek yerde; arayın, seçin ve açın")
         subtitle.setObjectName("muted")
         layout.addWidget(heading)
         layout.addWidget(subtitle)
@@ -334,7 +542,7 @@ class MelesCenter(QMainWindow):
         filter_row = QHBoxLayout()
         filter_row.setSpacing(10)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Uygulama ara (ad, açıklama veya kategori)…")
+        self.search.setPlaceholderText("Uygulama veya ayar ara (güvenlik, wi-fi, tema…)")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.render_apps)
         self.search.returnPressed.connect(self.launch_first_or_selected)
@@ -377,7 +585,7 @@ class MelesCenter(QMainWindow):
         self.setStyleSheet(
             """
             QWidget#surface { background:#11151b; color:#f3f6fa; }
-            QLabel#heading { color:#fff; font-size:24px; font-weight:700; letter-spacing:2px; }
+            QLabel#heading { color:#fff; font-size:22px; font-weight:700; }
             QLabel#muted { color:#aab5c2; font-size:12px; }
             QLabel#rowName { color:#f3f6fa; font-size:14px; font-weight:700; }
             QLabel#rowComment { color:#9fb2c6; font-size:12px; }
@@ -413,17 +621,11 @@ class MelesCenter(QMainWindow):
                 background:#1b2834; color:#60758a; border-color:#2b3b4c;
             }
             QPushButton#guideButton {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #0ea5e9, stop:1 #6366f1);
-                color:#ffffff; border:1px solid #38bdf8;
-                font-weight:700; padding:11px 16px; border-radius:11px;
+                background:#1b2836; color:#f3f6fa; border:1px solid #394655;
+                font-weight:600; padding:10px 14px; border-radius:8px;
             }
-            QPushButton#guideButton:hover {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #38bdf8, stop:1 #818cf8);
-                border-color:#7dd3fc; color:#ffffff;
-            }
-            QPushButton#guideButton:pressed { background:#0284c7; }
+            QPushButton#guideButton:hover { background:#243447; border-color:#38bdf8; }
+            QPushButton#guideButton:pressed { background:#1d3245; }
             QListWidget#appList {
                 background:#11151b; border:none; outline:none;
             }
@@ -442,6 +644,10 @@ class MelesCenter(QMainWindow):
             """
         )
         self.load_apps()
+        if start_category and start_category in CATEGORY_FILTERS:
+            self.category.setCurrentText(start_category)
+        if start_search:
+            self.search.setText(start_search)
 
     @staticmethod
     def _make_badge_icon(letter, color_hex, size=96):
@@ -453,19 +659,12 @@ class MelesCenter(QMainWindow):
         painter.setRenderHint(QPainter.TextAntialiasing, True)
         color = QColor(color_hex if QColor(color_hex).isValid() else "#38bdf8")
         rect = QRectF(4, 4, size - 8, size - 8)
-        gradient = QLinearGradient(0, 0, size, size)
-        gradient.setColorAt(0.0, color.lighter(138))
-        gradient.setColorAt(1.0, color.darker(142))
-        painter.setBrush(QBrush(gradient))
-        painter.setPen(QPen(QColor(255, 255, 255, 55), 1.8))
-        painter.drawRoundedRect(rect, size * 0.27, size * 0.27)
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(QColor(255, 255, 255, 30), 1.2))
-        painter.drawRoundedRect(rect.adjusted(3.5, 3.5, -3.5, -3.5),
-                                size * 0.22, size * 0.22)
+        painter.setBrush(QBrush(color))
+        painter.setPen(QPen(color.darker(135), 1.5))
+        painter.drawRoundedRect(rect, size * 0.22, size * 0.22)
         font = QFont("Inter")
         font.setPixelSize(int(size * 0.50))
-        font.setWeight(QFont.Black)
+        font.setWeight(QFont.DemiBold)
         painter.setFont(font)
         painter.setPen(QColor("#ffffff"))
         painter.drawText(rect, Qt.AlignCenter, str(letter or "?"))
@@ -529,16 +728,29 @@ class MelesCenter(QMainWindow):
                 continue
         return paths
 
+    @staticmethod
+    def _category_for_desktop(desktop_id, entry):
+        if desktop_id in DESKTOP_CATEGORIES:
+            return DESKTOP_CATEGORIES[desktop_id]
+        if desktop_id.startswith("Meles_"):
+            return "Meles Uygulamaları"
+        raw = entry.get("Categories", "") or ""
+        categories = [part.strip() for part in raw.split(";") if part.strip()]
+        mapped = set()
+        for cat in categories:
+            target = DESKTOP_CATEGORY_MAP.get(cat)
+            if target:
+                mapped.add(target)
+        for preferred in DESKTOP_CATEGORY_PRIORITY:
+            if preferred in mapped:
+                return preferred
+        return "Diğer Uygulamalar"
+
     def load_apps(self):
         self.entries = []
         self._entries_by_id = {}
         for desktop_id, path in sorted(self._application_paths().items()):
-            if not (
-                desktop_id.startswith("Meles_")
-                or desktop_id in DESKTOP_CATEGORIES
-            ):
-                continue
-            if desktop_id == "Meles_Merkez.desktop":
+            if desktop_id == "Meles_Merkez.desktop" or desktop_id in HIDDEN_DESKTOP_IDS:
                 continue
             data = configparser.ConfigParser(interpolation=None, strict=False)
             try:
@@ -549,14 +761,14 @@ class MelesCenter(QMainWindow):
                 if _bool_entry(entry, "Hidden") or _bool_entry(entry, "NoDisplay"):
                     continue
                 name = _localized(entry, "Name", path.stem)
-                comment = _localized(entry, "Comment", "Meles uygulamasını aç")
+                comment = _localized(entry, "Comment", "Uygulamayı aç")
                 icon = entry.get("Icon", "applications-system").strip() or "applications-system"
                 exec_line = entry.get("Exec", "").strip()
             except (OSError, KeyError, configparser.Error, ValueError):
                 continue
             if not exec_line:
                 continue
-            category = DESKTOP_CATEGORIES.get(desktop_id, "Meles Uygulamaları")
+            category = self._category_for_desktop(desktop_id, entry)
             app_id = desktop_id.removesuffix(".desktop")
             order = APP_ORDER.get(app_id, 99)
             item = AppEntry(
@@ -574,15 +786,82 @@ class MelesCenter(QMainWindow):
             )
             self.entries.append(item)
             self._entries_by_id[app_id] = item
-        # Önce Meles uygulamaları (sıralı), sonra diğerleri harf sırası
-        self.entries.sort(
-            key=lambda e: (
-                e.category != "Meles Uygulamaları",
-                e.order,
-                normalize_search(e.name),
-                e.app_id.casefold(),
+
+        # Tüm ayar ve seçenek kartlarını sanal girişler olarak ekle.
+        self.entries.append(
+            AppEntry(
+                app_id="meles_ayar_merkez",
+                desktop_id="meles_ayar_merkez",
+                path="",
+                name="Meles Ayarlar",
+                comment="Sistem, güvenlik, ağ, donanım ve kişiselleştirme ayarlarını açın",
+                icon="preferences-system",
+                category="Ayarlar ve Seçenekler",
+                order=-1,
+                exec_line="",
+                try_exec="",
+                terminal=False,
+                setting_id="",
+                setting_page="",
+                search_keywords="ayarlar ayar seçenek seçenekleri sistem güvenlik ağ gizlilik",
             )
         )
+        visible_desktop_names = {
+            normalize_search(entry.name) for entry in self.entries if entry.desktop_id
+        }
+        seen_action_signatures = {}
+        for index, card in enumerate(SETTING_CATALOG):
+            setting_id = card.get("id", "")
+            page = card.get("page", "")
+            page_title = card.get("page_title", "")
+            title = card.get("title", setting_id)
+            desc = card.get("desc", "")
+            if setting_id in DUPLICATE_SETTING_IDS:
+                continue
+            # Aynı adlı bir masaüstü uygulaması zaten listedeyse kartı tekrar etme.
+            if normalize_search(title) in visible_desktop_names:
+                continue
+            # Birebir aynı eylemleri sunan ikinci kartı da tekrar gösterme.
+            signature = action_signature(card.get("action_keys"))
+            if signature:
+                if signature in seen_action_signatures:
+                    continue
+                seen_action_signatures[signature] = setting_id
+            virtual_id = f"meles_ayar_{setting_id}"
+            item = AppEntry(
+                app_id=virtual_id,
+                desktop_id=virtual_id,
+                path="",
+                name=title,
+                comment=f"{page_title} • {desc}" if page_title else desc,
+                icon="preferences-system",
+                category="Ayarlar ve Seçenekler",
+                order=index,
+                exec_line="",
+                try_exec="",
+                terminal=False,
+                setting_id=setting_id,
+                setting_page=page,
+                search_keywords=card.get("keywords", ""),
+            )
+            self.entries.append(item)
+            self._entries_by_id[virtual_id] = item
+
+        def _sort_key(entry):
+            if entry.category == "Meles Uygulamaları":
+                rank = 0
+            elif entry.category == "Ayarlar ve Seçenekler":
+                rank = 1
+            else:
+                rank = 2
+            return (
+                rank,
+                entry.order,
+                normalize_search(entry.name),
+                entry.app_id.casefold(),
+            )
+
+        self.entries.sort(key=_sort_key)
         self.render_apps()
 
     def render_apps(self):
@@ -603,9 +882,9 @@ class MelesCenter(QMainWindow):
             count += 1
         if self.list.count() and self.list.currentRow() < 0:
             self.list.setCurrentRow(0)
-        status = f"{count} uygulama"
+        status = f"{count} uygulama ve ayar"
         if tokens or category != "Tümü":
-            status += f" • {len(self.entries)} uygulama içinde filtrelendi"
+            status += f" • {len(self.entries)} kayıt içinde filtrelendi"
         self.status.setText(status)
         self._update_open_button()
 
@@ -671,7 +950,55 @@ class MelesCenter(QMainWindow):
             cmd = [term, "-e", *cmd]
         return cmd
 
+    def _meles_ayarlar_command(self, page=None, focus=None):
+        script = None
+        for candidate in (
+            SCRIPT_DIR / "meles_ayarlar.py",
+            Path("/usr/local/bin/meles_ayarlar.py"),
+        ):
+            if candidate.is_file():
+                script = candidate
+                break
+        if script is not None:
+            cmd = [sys.executable or "python3", str(script)]
+        else:
+            resolved = shutil.which("meles-ayarlar-merkez")
+            if not resolved:
+                return None
+            cmd = [resolved]
+        if page:
+            cmd += ["--sayfa", page]
+        if focus:
+            cmd += ["--odak", focus]
+        return cmd
+
+    def _open_setting(self, entry):
+        cmd = self._meles_ayarlar_command(
+            entry.setting_page or None,
+            entry.setting_id or None,
+        )
+        if cmd:
+            try:
+                subprocess.Popen(
+                    cmd,
+                    cwd=str(Path.home()),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                    close_fds=True,
+                )
+                return True, ""
+            except OSError as exc:
+                return False, str(exc)
+        fallback = self._entries_by_id.get("Meles_Ayarlar")
+        if fallback is not None:
+            return self._launch_entry(fallback)
+        return False, "Meles Ayarlar uygulaması bulunamadı."
+
     def _launch_entry(self, entry):
+        if entry.setting_id is not None:
+            return self._open_setting(entry)
         try_exec = entry.try_exec
         if try_exec:
             if "/" in try_exec:
@@ -739,9 +1066,33 @@ class MelesCenter(QMainWindow):
         return ok
 
 
+def _parse_args(argv):
+    parsed = {"category": None, "search": None}
+    args = list(argv)
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg in ("--kategori", "--category") and index + 1 < len(args):
+            parsed["category"] = args[index + 1]
+            index += 2
+        elif arg in ("--arama", "--search") and index + 1 < len(args):
+            parsed["search"] = args[index + 1]
+            index += 2
+        elif arg in ("-h", "--help"):
+            print("Kullanım: meles_merkez.py [--kategori <kategori>] [--arama <metin>]")
+            raise SystemExit(0)
+        else:
+            index += 1
+    return parsed
+
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     apply_dark_palette(app)
-    window = MelesCenter()
+    _args = _parse_args(sys.argv[1:])
+    window = MelesCenter(
+        start_category=_args["category"],
+        start_search=_args["search"],
+    )
     window.show()
     sys.exit(app.exec_())

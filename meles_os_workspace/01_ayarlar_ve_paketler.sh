@@ -21,24 +21,27 @@ lb config \
 echo ">>> GRUB ve Syslinux için siyah-beyaz, M logolu açılış görseli hazırlanıyor..."
 mkdir -p config/bootloaders/isolinux
 mkdir -p config/bootloaders/grub-pc
-convert -size 640x480 xc:'#050505' \
-    \( "$ASIL_DIZIN/meleslogo.png" -trim +repage -resize 145x145 \) \
-    -gravity North -geometry +0+48 -composite \
-    -fill white -font DejaVu-Sans-Bold -pointsize 30 \
-    -gravity North -annotate +0+218 "MELES OS" \
-    -fill '#b8b8b8' -font DejaVu-Sans -pointsize 16 \
-    -annotate +0+263 "Canli oturum veya kurulumu secin" \
+convert -size 640x480 xc:'#050a14' -sparse-color Barycentric '0,0 #050a14 0,479 #0d2036' \
+    -fill 'rgba(56,189,248,0.10)' -draw 'circle 320,150 320,350' \
+    -fill 'rgba(5,10,20,0.45)' -stroke 'rgba(56,189,248,0.45)' -strokewidth 1 \
+    -draw 'roundrectangle 40,150 600,452 14,14' \
+    \( "$ASIL_DIZIN/meleslogo.png" -trim +repage -resize 108x108 \) \
+    -gravity North -geometry +0+20 -composite \
+    -fill '#f8fafc' -font DejaVu-Sans-Bold -pointsize 30 \
+    -gravity North -annotate +0+138 "MELES OS" \
+    -fill '#93c5fd' -font DejaVu-Sans -pointsize 15 \
+    -annotate +0+178 "Canli oturum veya kurulum" \
     -type TrueColor -depth 8 PNG24:config/bootloaders/isolinux/splash.png
-convert -size 1600x900 xc:'#050505' \
-    \( "$ASIL_DIZIN/meleslogo.png" -trim +repage -resize 220x220 \) \
-    -gravity North -geometry +0+150 -composite \
-    -fill white -font DejaVu-Sans-Bold -pointsize 52 \
-    -gravity North -annotate +0+405 "MELES OS" \
-    -fill '#b8b8b8' -font DejaVu-Sans -pointsize 24 \
-    -annotate +0+470 "CANLI OTURUM  |  KURULUM" \
-    -stroke '#777777' -strokewidth 2 -fill none \
-    -draw 'roundrectangle 650,565 950,575 5,5' \
-    -stroke none -fill white -draw 'roundrectangle 652,567 720,573 3,3' \
+convert -size 1600x900 xc:'#050a14' -sparse-color Barycentric '0,0 #050a14 0,899 #0d2036' \
+    -fill 'rgba(56,189,248,0.09)' -draw 'circle 800,300 800,700' \
+    -fill 'rgba(5,10,20,0.50)' -stroke 'rgba(56,189,248,0.45)' -strokewidth 2 \
+    -draw 'roundrectangle 380,290 1220,850 24,24' \
+    \( "$ASIL_DIZIN/meleslogo.png" -trim +repage -resize 180x180 \) \
+    -gravity North -geometry +0+105 -composite \
+    -fill '#f8fafc' -font DejaVu-Sans-Bold -pointsize 52 \
+    -gravity North -annotate +0+300 "MELES OS" \
+    -fill '#93c5fd' -font DejaVu-Sans -pointsize 24 \
+    -annotate +0+368 "CANLI OTURUM  |  KURULUM" \
     -type TrueColor -depth 8 \
     PNG24:config/bootloaders/grub-pc/splash.png
 
@@ -72,7 +75,7 @@ gdm3
 mutter
 gnome-session
 gnome-shell
-gnome-shell-extension-dash-to-panel
+gnome-shell-extension-dashtodock
 gnome-shell-extension-arc-menu
 gnome-shell-extension-appindicator
 gnome-shell-extension-caffeine
@@ -137,12 +140,17 @@ plank
 
 # --- FLUTBOX (ULTRA HAFIF MASAUSTU) ---
 # Fluxbox tabanli hafif oturum: alt panel tint2, baslatici rofi, terminal xterm, duvar kagidi feh.
+# xcompmgr: yuvarlatilmis ve yari saydam tint2 panel koseleri ile hafif golgeler icin kompozitor.
+# lxappearance/arandr: arka planda RAM harcamayan hazir GTK tema/simge ve ekran ayar araclari.
 # xterm ayrica gorsel kurtarma menusunun terminal eylemi icin de kullanilir.
 fluxbox
 tint2
 rofi
 xterm
 feh
+xcompmgr
+lxappearance
+arandr
 
 # --- ORTAK MASAUSTU BILESENLERI ---
 gvfs
@@ -174,6 +182,7 @@ xserver-xorg
 xserver-xorg-legacy
 x11-xserver-utils
 x11-xkb-utils
+xinput
 dbus-x11
 
 # --- SES VE AG YONETIMI ---
@@ -237,6 +246,7 @@ grub2-common
 grub-common
 grub-pc-bin
 grub-efi-amd64-bin
+os-prober
 efibootmgr
 zenity
 yad

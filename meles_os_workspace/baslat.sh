@@ -42,13 +42,38 @@ fi
 echo ">>> [6/11] Boot ekranı Meles markasıyla imzalanıyor (UEFI & BIOS Dual Destek)..."
 
 # --- UEFI (GRUB) HİBRİT YAPILANDIRMASI ---
-mkdir -p config/bootloaders/grub-pc config/bootloaders/grub-efi
+mkdir -p config/bootloaders/grub-pc/meles config/bootloaders/grub-efi/meles
 cat << 'GRUB_EOF' > config/bootloaders/grub-pc/grub.cfg
+insmod part_gpt
+insmod part_msdos
+insmod iso9660
+insmod fat
+insmod ext2
+insmod search_fs_file
+insmod linux
+insmod gzio
+insmod xzio
 insmod all_video
 insmod png
 set gfxmode=auto
 insmod gfxterm
 terminal_output gfxterm
+
+if [ -z "${iso_path}" ]; then
+    if ! search --no-floppy --set=root --file /live/.meles-os-live; then
+        search --no-floppy --set=root --file /live/vmlinuz
+    fi
+fi
+
+if [ -e ($root)/boot/grub/meles/theme.txt ]; then
+    set prefix=($root)/boot/grub
+fi
+
+set meles_iso_arg=""
+if [ -n "${iso_path}" ]; then
+    set meles_iso_arg="findiso=${iso_path}"
+fi
+
 loadfont unicode
 loadfont $prefix/meles/meles-title.pf2
 loadfont $prefix/meles/meles-brand.pf2
@@ -59,26 +84,56 @@ set timeout=15
 set timeout_style=menu
 
 menuentry "1 - Live Oturum" --class meles {
-    linux /live/vmlinuz boot=live components zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=20 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
+    if [ -z "${iso_path}" ]; then
+        if ! search --no-floppy --set=root --file /live/.meles-os-live; then
+            search --no-floppy --set=root --file /live/vmlinuz
+        fi
+    fi
+    linux /live/vmlinuz boot=live components ${meles_iso_arg} zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=20 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
     initrd /live/initrd.img
 }
 
 menuentry "2 - Meles OS Kurulum" --class meles {
-    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=install systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
+    if [ -z "${iso_path}" ]; then
+        if ! search --no-floppy --set=root --file /live/.meles-os-live; then
+            search --no-floppy --set=root --file /live/vmlinuz
+        fi
+    fi
+    linux /live/vmlinuz boot=live components ${meles_iso_arg} locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=install systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
     initrd /live/initrd.img
 }
 
 menuentry "3 - Kurtarma menusune git" --class meles {
-    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
+    if [ -z "${iso_path}" ]; then
+        if ! search --no-floppy --set=root --file /live/.meles-os-live; then
+            search --no-floppy --set=root --file /live/vmlinuz
+        fi
+    fi
+    linux /live/vmlinuz boot=live components ${meles_iso_arg} locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=recovery systemd.unit=multi-user.target systemd.mask=getty@tty1.service live-config.username=meles
     initrd /live/initrd.img
 }
 
 menuentry "4 - Guvenli mod (Live, nomodeset)" --class meles {
-    linux /live/vmlinuz boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic=10 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
+    if [ -z "${iso_path}" ]; then
+        if ! search --no-floppy --set=root --file /live/.meles-os-live; then
+            search --no-floppy --set=root --file /live/vmlinuz
+        fi
+    fi
+    linux /live/vmlinuz boot=live components ${meles_iso_arg} locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic=10 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
     initrd /live/initrd.img
 }
 
-menuentry "5 - BIOS / UEFI ayarlarina don" --class meles {
+menuentry "5 - Meles OS (Dusuk Kaynak Modu)" --class meles {
+    if [ -z "${iso_path}" ]; then
+        if ! search --no-floppy --set=root --file /live/.meles-os-live; then
+            search --no-floppy --set=root --file /live/vmlinuz
+        fi
+    fi
+    linux /live/vmlinuz boot=live components ${meles_iso_arg} zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=25 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=live meles_dusuk_kaynak=1 live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
+    initrd /live/initrd.img
+}
+
+menuentry "6 - BIOS / UEFI ayarlarina don" --class meles {
     if [ "$grub_platform" = "efi" ]; then
         fwsetup
     else
@@ -92,99 +147,97 @@ GRUB_EOF
 cp config/bootloaders/grub-pc/grub.cfg config/bootloaders/grub-pc/loopback.cfg || true
 cp config/bootloaders/grub-pc/grub.cfg config/bootloaders/grub-efi/loopback.cfg || true
 
-cat << 'THEME_EOF' > config/bootloaders/grub-pc/theme.txt
+cat << 'THEME_EOF' > config/bootloaders/grub-pc/meles/theme.txt
+# Meles OS canli GRUB temasi: gradyan zemin, yuvarlak secim cubugu
 desktop-image: "splash.png"
 title-text: ""
-title-color: "#f4f7ff"
-
-+ label {
-    text = "M"
-    font = "Meles Title Bold 48"
-    color = "#38bdf8"
-    align = "center"
-    left = 46%
-    top = 8%
-    width = 8%
-    height = 70
-}
+title-color: "#f8fafc"
 
 + label {
     text = "MELES OS"
     font = "Meles Brand Bold 34"
-    color = "#f4f7ff"
+    color = "#f8fafc"
     align = "center"
-    left = 33%
-    top = 18%
-    width = 34%
-    height = 56
+    left = 20%
+    top = 7%
+    width = 60%
+    height = 52
 }
 
 + label {
-    text = "MELES OS  -  Canli oturum veya kurulum secin"
+    text = "Canli oturum veya kurulum secin"
     font = "Meles Menu Regular 20"
-    color = "#d8d8d8"
+    color = "#93c5fd"
     align = "center"
-    left = 25%
-    top = 28%
-    width = 50%
-    height = 36
+    left = 20%
+    top = 18%
+    width = 60%
+    height = 34
 }
 
 + boot_menu {
-    left = 10%
-    top = 38%
-    width = 80%
-    height = 50%
+    left = 18%
+    top = 34%
+    width = 64%
+    height = 54%
     item_font = "Meles Menu Regular 20"
-    item_color = "#e0e0e0"
+    item_color = "#dbe6f5"
     selected_item_color = "#ffffff"
-    selected_item_pixmap = "selected.png"
-    item_height = 48
-    item_padding = 6
-    item_spacing = 5
+    selected_item_pixmap_style = "meles-select_*.png"
+    item_height = 46
+    item_padding = 10
+    item_spacing = 6
     scrollbar = false
 }
 THEME_EOF
-convert -size 960x540 xc:'#0a0a12' \
-    \( "$ASIL_DIZIN/meleslogo.png" -resize 220x220 \) \
-    -gravity center -geometry +0-60 -composite \
-    -fill '#38bdf8' -font DejaVu-Sans-Bold -pointsize 26 \
-    -gravity center -annotate +0+110 "MELES OS" \
-    -fill '#b8b8b8' -font DejaVu-Sans -pointsize 16 \
-    -gravity center -annotate +0+150 "Güvenli, Hızlı ve Modern Debian Tabanlı İşletim Sistemi" \
-    -type TrueColor -depth 8 PNG24:config/bootloaders/grub-pc/splash.png
+convert -size 960x540 xc:'#050a14' -sparse-color Barycentric '0,0 #050a14 0,539 #0d2036' \
+    -fill 'rgba(56,189,248,0.10)' -draw 'circle 480,190 480,410' \
+    -fill 'rgba(5,10,20,0.52)' -stroke 'rgba(56,189,248,0.50)' -strokewidth 1 \
+    -draw 'roundrectangle 150,166 810,506 16,16' \
+    \( "$ASIL_DIZIN/meleslogo.png" -trim +repage -resize 96x96 \) \
+    -gravity North -geometry +0+12 -composite \
+    -type TrueColor -depth 8 PNG24:config/bootloaders/grub-pc/meles/splash.png
 
-convert -size 960x56 xc:none -fill '#2a2a3a' -stroke '#38bdf8' -strokewidth 2 \
-    -draw 'roundrectangle 0,0 959,55 14,14' \
+convert -size 620x48 xc:'#163a5c' -sparse-color Barycentric '0,0 #163a5c 0,47 #0b2238' -stroke '#38bdf8' -strokewidth 1 \
+    -fill none -draw 'roundrectangle 1,1 618,46 10,10' \
     -type TrueColorMatte -depth 8 \
-    PNG32:config/bootloaders/grub-pc/selected.png
+    PNG32:config/bootloaders/grub-pc/meles/selected.png
+# 9 dilimli seçili öğe vurgusu (GRUB selected_item_pixmap_style)
+convert config/bootloaders/grub-pc/meles/selected.png -crop 10x10+0+0 +repage PNG32:config/bootloaders/grub-pc/meles/meles-select_nw.png
+convert config/bootloaders/grub-pc/meles/selected.png -crop 10x10+610+0 +repage PNG32:config/bootloaders/grub-pc/meles/meles-select_ne.png
+convert config/bootloaders/grub-pc/meles/selected.png -crop 10x10+0+38 +repage PNG32:config/bootloaders/grub-pc/meles/meles-select_sw.png
+convert config/bootloaders/grub-pc/meles/selected.png -crop 10x10+610+38 +repage PNG32:config/bootloaders/grub-pc/meles/meles-select_se.png
+convert config/bootloaders/grub-pc/meles/selected.png -crop 32x10+10+0 +repage PNG32:config/bootloaders/grub-pc/meles/meles-select_n.png
+convert config/bootloaders/grub-pc/meles/selected.png -crop 32x10+10+38 +repage PNG32:config/bootloaders/grub-pc/meles/meles-select_s.png
+convert config/bootloaders/grub-pc/meles/selected.png -crop 10x28+0+10 +repage PNG32:config/bootloaders/grub-pc/meles/meles-select_w.png
+convert config/bootloaders/grub-pc/meles/selected.png -crop 10x28+610+10 +repage PNG32:config/bootloaders/grub-pc/meles/meles-select_e.png
+convert config/bootloaders/grub-pc/meles/selected.png -crop 32x28+10+10 +repage PNG32:config/bootloaders/grub-pc/meles/meles-select_c.png
 grub-mkfont --size=48 --name="Meles Title" \
-    --output=config/bootloaders/grub-pc/meles-title.pf2 \
+    --output=config/bootloaders/grub-pc/meles/meles-title.pf2 \
     /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 grub-mkfont --size=34 --name="Meles Brand" \
-    --output=config/bootloaders/grub-pc/meles-brand.pf2 \
+    --output=config/bootloaders/grub-pc/meles/meles-brand.pf2 \
     /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 grub-mkfont --size=20 --name="Meles Menu" \
-    --output=config/bootloaders/grub-pc/meles-menu.pf2 \
+    --output=config/bootloaders/grub-pc/meles/meles-menu.pf2 \
     /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+cp config/bootloaders/grub-pc/meles/splash.png config/bootloaders/grub-pc/splash.png
 cp config/bootloaders/grub-pc/grub.cfg config/bootloaders/grub-efi/grub.cfg || true
-cp config/bootloaders/grub-pc/theme.txt config/bootloaders/grub-efi/theme.txt || true
-cp config/bootloaders/grub-pc/selected.png config/bootloaders/grub-efi/selected.png
-cp config/bootloaders/grub-pc/meles-title.pf2 config/bootloaders/grub-efi/meles-title.pf2
-cp config/bootloaders/grub-pc/meles-brand.pf2 config/bootloaders/grub-efi/meles-brand.pf2
-cp config/bootloaders/grub-pc/meles-menu.pf2 config/bootloaders/grub-efi/meles-menu.pf2
+cp -a config/bootloaders/grub-pc/meles/. config/bootloaders/grub-efi/meles/
+cp config/bootloaders/grub-pc/splash.png config/bootloaders/grub-efi/splash.png
 
 # --- LEGACY BIOS (ISOLINUX) YAPILANDIRMASI ---
 mkdir -p config/bootloaders/isolinux
 cat << 'ISO_EOF' > config/bootloaders/isolinux/menu.cfg
 menu hshift 0
 menu width 82
-menu title MELES OS - BOOT
+menu title MELES OS
 menu background splash.png
 menu color title * #FFFFFFFF *
 menu color border * #00000000 #00000000 none
-menu color sel * #FF050505 #FFFFFFFF none
-menu color unsel * #FFD8D8D8 * none
+menu color sel * #FFFFFFFF #FF1d4f7a none
+menu color unsel * #FFE2E8F0 * none
+menu color hot * #FF7dd3fc *
 
 label live
     menu label 1 - Live Oturum
@@ -206,8 +259,13 @@ label failsafe
     kernel /live/vmlinuz
     append initrd=/live/initrd.img boot=live components locales=tr_TR.UTF-8 keyboard-layouts=tr quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 nomodeset noapic noacpi panic=10 panic_print=0x3f meles_mode=live live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles plymouth.enable=0
 
+label lowres
+    menu label 5 - Meles OS (Dusuk Kaynak Modu)
+    kernel /live/vmlinuz
+    append initrd=/live/initrd.img boot=live components zswap.enabled=1 zswap.compressor=lz4 zswap.max_pool_percent=25 locales=tr_TR.UTF-8 keyboard-layouts=tr quiet splash loglevel=3 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0 panic=10 panic_print=0x3f meles_mode=live meles_dusuk_kaynak=1 live-config.user-fullname="Meles_Kullanicisi" live-config.username=meles
+
 label firmware
-    menu label 5 - BIOS / UEFI ayarlarina don (yeniden baslat)
+    menu label 6 - BIOS / UEFI ayarlarina don (yeniden baslat)
     kernel reboot.c32
 ISO_EOF
 

@@ -139,9 +139,9 @@ elif [ "$1" == "--font-scale" ]; then
     exit 0
 
 elif [ "$1" == "--set-panel" ]; then
-    MEVCUT_BOYUT=$(dconf read /org/gnome/shell/extensions/dash-to-panel/panel-size 2>/dev/null | tr -d "'" || echo "46")
-    MEVCUT_OPAKLIK=$(dconf read /org/gnome/shell/extensions/dash-to-panel/trans-panel-opacity 2>/dev/null | tr -d "'" || echo "0.9")
-    MEVCUT_OPAKLIK="${MEVCUT_OPAKLIK:-0.9}"
+    MEVCUT_BOYUT=$(dconf read /org/gnome/shell/extensions/dash-to-dock/dash-max-icon-size 2>/dev/null | tr -d "'" || echo "48")
+    MEVCUT_OPAKLIK=$(dconf read /org/gnome/shell/extensions/dash-to-dock/background-opacity 2>/dev/null | tr -d "'" || echo "0.78")
+    MEVCUT_OPAKLIK="${MEVCUT_OPAKLIK:-0.78}"
 
     # bc yoksa fallback hesaplama
     if command -v bc &>/dev/null; then
@@ -153,7 +153,7 @@ elif [ "$1" == "--set-panel" ]; then
     DEGERLER=$(yad --form --title="Görev Çubuğu Ayarları" --width=450 --center \
         --text="Görev çubuğu (Panel) detaylarını özelleştirin:" \
         --field="Konum:CB" "BOTTOM!TOP!LEFT!RIGHT" \
-        --field="Yükseklik (px):NUM" "$MEVCUT_BOYUT!30..80!1" \
+        --field="Dock İkon Boyutu (px):NUM" "$MEVCUT_BOYUT!24..64!1" \
         --field="Şeffaflık (%):NUM" "${OPAKLIK_YUZDE:-100}!0..100!5" \
         --field="Otomatik Gizle:CHK" "FALSE" \
         --button="Uygula:0" --button="İptal:1")
@@ -170,15 +170,19 @@ elif [ "$1" == "--set-panel" ]; then
             OPACITY_VAL="0.$SEFFAFLIK"
         fi
 
-        dconf write /org/gnome/shell/extensions/dash-to-panel/panel-position "'$KONUM'"
-        dconf write /org/gnome/shell/extensions/dash-to-panel/panel-size "$YUKSEKLIK"
-        dconf write /org/gnome/shell/extensions/dash-to-panel/trans-use-custom-opacity true
-        dconf write /org/gnome/shell/extensions/dash-to-panel/trans-panel-opacity "$OPACITY_VAL"
+        dconf write /org/gnome/shell/extensions/dash-to-dock/dock-position "'$KONUM'"
+        dconf write /org/gnome/shell/extensions/dash-to-dock/dash-max-icon-size "$YUKSEKLIK"
+        dconf write /org/gnome/shell/extensions/dash-to-dock/transparency-mode "'FIXED'"
+        dconf write /org/gnome/shell/extensions/dash-to-dock/background-opacity "$OPACITY_VAL"
 
         if [ "$GIZLE" == "TRUE" ]; then
-            dconf write /org/gnome/shell/extensions/dash-to-panel/intellihide true
+            dconf write /org/gnome/shell/extensions/dash-to-dock/autohide true
+            dconf write /org/gnome/shell/extensions/dash-to-dock/intellihide true
+            dconf write /org/gnome/shell/extensions/dash-to-dock/dock-fixed false
         else
-            dconf write /org/gnome/shell/extensions/dash-to-panel/intellihide false
+            dconf write /org/gnome/shell/extensions/dash-to-dock/autohide false
+            dconf write /org/gnome/shell/extensions/dash-to-dock/intellihide false
+            dconf write /org/gnome/shell/extensions/dash-to-dock/dock-fixed true
         fi
         yad --info --text="Görev Çubuğu güncellendi!" --center --timeout=2 --no-buttons
     fi

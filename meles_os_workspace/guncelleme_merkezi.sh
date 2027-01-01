@@ -3,7 +3,7 @@
 set -u
 
 SCRIPT_PATH="$(readlink -f "$0")"
-TITLE="Meles Paket Kurma ve Güncelleme Merkezi."
+TITLE="Meles Paket Kurma ve Güncelleme Merkezi"
 
 if [[ "${1:-}" == "--refresh-index" ||
     "${1:-}" == "--apply-upgrades" ||

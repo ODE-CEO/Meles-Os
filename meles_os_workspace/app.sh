@@ -3,9 +3,9 @@
 # MELES OS: UYGULAMA VE KISAYOL ENJEKTÖRÜ (BÖLÜM 1)
 # ==============================================================================
 
-echo ">>> [APP.SH - PART 1] 🚀 Meles Temel Uygulamalar ve Kontrol Merkezi hazırlanıyor..."
+echo ">>> [APP.SH - PART 1] Meles Temel Uygulamalar ve Kontrol Merkezi hazırlanıyor..."
 
-# SUDO TUZAĞINI BOZAN DİNAMİK DİZİN TESPİTİ 🎯
+# SUDO TUZAĞINI BOZAN DİNAMİK DİZİN TESPİTİ
 if [ -n "$ASIL_DIZIN" ]; then
     KAYNAK_DIZIN="$ASIL_DIZIN"
 elif [ -d "$HOME/meles_os_workspace" ]; then
@@ -26,23 +26,23 @@ HEDEF_NAUTILUS_SCRIPTS="config/includes.chroot/etc/skel/.local/share/nautilus/sc
 
 mkdir -p "$HEDEF_APPS" "$HEDEF_BIN" "$HEDEF_SHARE" "$HEDEF_AUTOSTART" "$HEDEF_XDG_AUTOSTART" "$HEDEF_NAUTILUS_SCRIPTS"
 
-# Sistemin Varsayılan Versiyonunu İşleme 🏷️
+# Sistemin Varsayılan Versiyonunu İşleme
 mkdir -p config/includes.chroot/etc
 echo "26S03" > config/includes.chroot/etc/meles-version
 
-# 1. Meles UI Görünüm Motoru 🎨
+# 1. Meles UI Görünüm Motoru
 mkdir -p "$HEDEF_SHARE/meles_gorunum"
 if [ -d "$KAYNAK_DIZIN/meles_gorunum" ]; then
     cp -r "$KAYNAK_DIZIN/meles_gorunum/"* "$HEDEF_SHARE/meles_gorunum/" 2>/dev/null || true
 fi
 
-# 2. MELES KARŞILAMA VE ARAÇLAR MERKEZİ (WELCOME SUITE) 🔷🎛️
+# 2. MELES KARŞILAMA VE ARAÇLAR MERKEZİ (WELCOME SUITE)
 if [ -d "$KAYNAK_DIZIN/Meles_Karsilama" ]; then
-    echo ">>> [APP.SH] 🔷 Meles Karşılama ve Araçlar Merkezi sisteme işleniyor..."
+    echo ">>> [APP.SH] Meles Karşılama ve Araçlar Merkezi sisteme işleniyor..."
     mkdir -p "$HEDEF_SHARE/meles_karsilama"
     cp -r "$KAYNAK_DIZIN/Meles_Karsilama/"* "$HEDEF_SHARE/meles_karsilama/" 2>/dev/null || true
 
-    # Binary Komut Sarmalayıcıları (/usr/local/bin) ⚡
+    # Binary Komut Sarmalayıcıları (/usr/local/bin)
     cat << 'BIN_EOF' > "$HEDEF_BIN/meles-karsilama"
 #!/bin/bash
 exec /usr/local/share/meles_karsilama/meles_karsilama.sh "$@"
@@ -71,7 +71,7 @@ BIN_EOF
     chmod +x "$HEDEF_BIN"/meles-*
     chmod +x "$HEDEF_BIN/meles-home"
 
-    # Başlat Menüsü Kısayolu (ArcMenu Arama İndeksi) 🖥️
+    # Başlat Menüsü Kısayolu (ArcMenu Arama İndeksi)
     K_WELCOME="$HEDEF_APPS/Meles_Karsilama.desktop"
     cat << DSK_EOF > "$K_WELCOME"
 [Desktop Entry]
@@ -104,15 +104,15 @@ AUTO_EOF
     rm -f "$HEDEF_XDG_AUTOSTART/meles-karsilama.desktop"
 fi
 
-# 3. Gelişmiş Ayarlar (Kontrol Merkezi & Python Modern Menü) ⚙️
+# 3. Gelişmiş Ayarlar (Kontrol Merkezi & Python Modern Menü)
 if [ -f "$KAYNAK_DIZIN/gelismis_ayarlar.sh" ]; then
-    echo ">>> [APP.SH] ⚙️ Gelişmiş Ayarlar Motoru sisteme işleniyor..."
+    echo ">>> [APP.SH] Gelişmiş Ayarlar aracı sisteme işleniyor..."
     cp "$KAYNAK_DIZIN/gelismis_ayarlar.sh" "$HEDEF_BIN/meles-ayarlar"
     chmod +x "$HEDEF_BIN/meles-ayarlar"
 fi
 
 if [ -f "$KAYNAK_DIZIN/meles_ayarlar_menu.py" ]; then
-    echo ">>> [APP.SH] 🖥️ Gelişmiş Ayarlar Modern GUI sisteme işleniyor..."
+    echo ">>> [APP.SH] Gelişmiş Ayarlar arayüzü sisteme işleniyor..."
     cp "$KAYNAK_DIZIN/meles_ayarlar_menu.py" "$HEDEF_BIN/meles-ayarlar-gui"
     chmod +x "$HEDEF_BIN/meles-ayarlar-gui"
     EXEC_CMD="meles-ayarlar-gui"
@@ -120,89 +120,83 @@ else
     EXEC_CMD="meles-ayarlar"
 fi
 
-KISAYOL="$HEDEF_APPS/Meles_Gelismis_Ayarlar.desktop"
-cat << DSK_EOF > "$KISAYOL"
+# Meles Ayarlar (kategori tabanlı sistem, güvenlik ve kişiselleştirme merkezi)
+if [ -f "$KAYNAK_DIZIN/meles_ayarlar.py" ]; then
+    cp "$KAYNAK_DIZIN/meles_ayarlar.py" "$HEDEF_BIN/meles_ayarlar.py"
+    chmod 0755 "$HEDEF_BIN/meles_ayarlar.py"
+    cat << 'AYARLARWRAPEOF' > "$HEDEF_BIN/meles-ayarlar-merkez"
+#!/bin/bash
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"
+export QT_XCB_GL_INTEGRATION="${QT_XCB_GL_INTEGRATION:-none}"
+export QT_STYLE_OVERRIDE="${QT_STYLE_OVERRIDE:-Fusion}"
+exec python3 /usr/local/bin/meles_ayarlar.py "$@"
+AYARLARWRAPEOF
+    chmod 0755 "$HEDEF_BIN/meles-ayarlar-merkez"
+fi
+
+cat << 'AYARLARDESKTOPEOF' > "$HEDEF_APPS/Meles_Ayarlar.desktop"
 [Desktop Entry]
-Name=Gelişmiş Ayarlar
-Comment=Meles OS Sistem ve Görünüm Kontrol Merkezi
-Exec=$EXEC_CMD
+Name=Meles Ayarlar
+Comment=Sistem, güvenlik, ağ, donanım ve kişiselleştirme ayarları
+Exec=python3 /usr/local/bin/meles_ayarlar.py
 Icon=preferences-system
 Type=Application
 Terminal=false
 Categories=Settings;System;
 StartupNotify=true
-DSK_EOF
-chmod +x "$KISAYOL"
+AYARLARDESKTOPEOF
+chmod +x "$HEDEF_APPS/Meles_Ayarlar.desktop"
 
-# 4. GÜNCELLEME MERKEZİ EKLENİYOR 🔄
+# Meles Araç Kutusu (sistem yönetimi) ve Flutbox görev çubuğu yöneticisi
+rm -f "$HEDEF_BIN/meles_mx_araclari.py"
+for _yeni_py in meles_arac_kutusu.py meles_flutbox_panel_menu.py; do
+    if [ -f "$KAYNAK_DIZIN/$_yeni_py" ]; then
+        cp "$KAYNAK_DIZIN/$_yeni_py" "$HEDEF_BIN/$_yeni_py"
+        chmod 0755 "$HEDEF_BIN/$_yeni_py"
+    fi
+done
+unset _yeni_py
+
+# Meles Araç Kutusu, Flutbox paneli ve Gelişmiş Ayarlar arka uç olarak kalır;
+# menüde yalnızca tek kanonik giriş Meles Ayarlar görünür.
+rm -f "$HEDEF_APPS/Meles_Arac_Kutusu.desktop" \
+      "$HEDEF_APPS/Meles_Flutbox_Panel.desktop" \
+      "$HEDEF_APPS/Meles_Gelismis_Ayarlar.desktop"
+
+# 4. GÜNCELLEME MERKEZİ EKLENİYOR
 if [ -f "$KAYNAK_DIZIN/guncelleme_merkezi.sh" ]; then
-    echo ">>> [APP.SH] 📦 Meles Paket Kurma ve Güncelleme Merkezi sisteme ekleniyor..."
+    echo ">>> [APP.SH] Meles Paket Kurma ve Güncelleme Merkezi sisteme ekleniyor..."
     rm -f "$HEDEF_BIN/meles-guncelle"
     cp "$KAYNAK_DIZIN/guncelleme_merkezi.sh" \
         "$HEDEF_BIN/meles-guncelleme-merkezi"
     chmod +x "$HEDEF_BIN/meles-guncelleme-merkezi"
 
-    # Meles_Guncelleme_Merkezi.desktop korunur (uygulama güncelleme merkezi).
-    K_GUNCELLE="$HEDEF_APPS/Meles_Paket_Guncelleme.desktop"
-    cat << DSK_EOF > "$K_GUNCELLE"
-[Desktop Entry]
-Name=Meles Paket Kurma ve Güncelleme Merkezi
-Comment=Uygulamaları arayın, paket kurun ve sistemi güncelleyin
-Exec=/usr/local/bin/meles-guncelleme-merkezi
-Icon=system-software-install
-Type=Application
-Terminal=false
-Categories=System;
-StartupNotify=true
-DSK_EOF
-    chmod +x "$K_GUNCELLE"
+    # Meles_Guncelleme_Merkezi.desktop tek görünür güncelleme girişidir;
+    # paket merkezi Meles Ayarlar kartlarından açılır.
+    rm -f "$HEDEF_APPS/Meles_Paket_Guncelleme.desktop" \
+          "$HEDEF_APPS/Meles_Paket_Yukleyici.desktop"
 fi
 
-# 5. MELES SUITE EKLENİYOR 🧰
-if [ -f "$KAYNAK_DIZIN/meles-suite.sh" ]; then
-    echo ">>> [APP.SH] 🧰 Meles Suite sisteme ekleniyor..."
-    cp "$KAYNAK_DIZIN/meles-suite.sh" "$HEDEF_BIN/meles-suite"
-    chmod +x "$HEDEF_BIN/meles-suite"
+# Örtüşen eski Meles araç kısayollarını menüden ve masaüstünden temizle.
+rm -f "$HEDEF_APPS/Meles_Gelismis_Ayarlar.desktop" \
+      "$HEDEF_APPS/Meles_Ince_Ayar.desktop" \
+      "$HEDEF_APPS/Meles_Kontrol_Merkezi.desktop" \
+      "$HEDEF_APPS/Meles_Arac_Kutusu.desktop" \
+      "$HEDEF_APPS/Meles_Flutbox_Panel.desktop" \
+      "$HEDEF_APPS/Kurtarma_Menusu_Test.desktop" \
+      "$HEDEF_APPS/Meles_Paket_Guncelleme.desktop" \
+      "$HEDEF_APPS/Meles_Paket_Yukleyici.desktop" \
+      "config/includes.chroot/etc/skel/Desktop/Kurtarma_Menusu_Test.desktop" \
+      "config/includes.chroot/etc/skel/Masaüstü/Kurtarma_Menusu_Test.desktop"
 
-    K_SUITE="$HEDEF_APPS/Meles_Suite.desktop"
-    cat << DSK_EOF > "$K_SUITE"
-[Desktop Entry]
-Name=Meles Suite
-Comment=Meles Yazılım Paketi
-Exec=meles-suite
-Icon=applications-system
-Type=Application
-Terminal=false
-Categories=Utility;
-StartupNotify=true
-DSK_EOF
-    chmod +x "$K_SUITE"
-fi
+# 5-6. Eski Meles Suite ve Meles App terminal araclari kaldirildi (gereksiz
+# bulundu); kalintilari sistemden temizle.
+rm -f "$HEDEF_BIN/meles-suite" "$HEDEF_BIN/meles-app" \
+      "$HEDEF_APPS/Meles_Suite.desktop" "$HEDEF_APPS/Meles_App.desktop"
 
-# 6. MELES APP EKLENİYOR 📱
-if [ -f "$KAYNAK_DIZIN/meles_app.sh" ]; then
-    echo ">>> [APP.SH] 📱 Meles App sisteme ekleniyor..."
-    cp "$KAYNAK_DIZIN/meles_app.sh" "$HEDEF_BIN/meles-app"
-    chmod +x "$HEDEF_BIN/meles-app"
-
-    K_APP="$HEDEF_APPS/Meles_App.desktop"
-    cat << DSK_EOF > "$K_APP"
-[Desktop Entry]
-Name=Meles App
-Comment=Meles Uygulama Yöneticisi
-Exec=meles-app
-Icon=application-x-executable
-Type=Application
-Terminal=false
-Categories=Utility;
-StartupNotify=true
-DSK_EOF
-    chmod +x "$K_APP"
-fi
-
-# 7. CİHAZ VE BAĞLANTI MERKEZİ EKLENİYOR (Wi-Fi & Bluetooth) 📶🔵
+# 7. CİHAZ VE BAĞLANTI MERKEZİ EKLENİYOR (Wi-Fi & Bluetooth)
 if [ -f "$KAYNAK_DIZIN/cihaz_baglama.sh" ]; then
-    echo ">>> [APP.SH] 📶 Meles Cihaz Bağlantı Merkezi sisteme ekleniyor..."
+    echo ">>> [APP.SH] Meles Cihaz Bağlantı Merkezi sisteme işleniyor..."
     cp "$KAYNAK_DIZIN/cihaz_baglama.sh" "$HEDEF_BIN/meles-baglanti"
     chmod +x "$HEDEF_BIN/meles-baglanti"
 
@@ -221,7 +215,7 @@ DSK_EOF
     chmod +x "$K_BAGLANTI"
 fi
 
-# 8. SİSTEM VE BİLDİRİM BEKÇİSİ (SYSTEMD SERVİSİ) 🛡️🔔
+# 8. SİSTEM VE BİLDİRİM BEKÇİSİ (SYSTEMD SERVİSİ)
 # Meles sistem bekçisi (RAM/CPU/OOM/panik izleme, pil ve güncelleme bildirimi)
 # 02 modülünde /usr/local/sbin/meles-bekci ve meles-bekci.service olarak
 # kurulur. Eski kullanıcı otomatik başlatma kopyası kaldırılır; böylece ikinci
@@ -230,7 +224,7 @@ rm -f "$HEDEF_BIN/meles-bekci" \
       "$HEDEF_AUTOSTART/meles-bekci.desktop" \
       "$HEDEF_XDG_AUTOSTART/meles-bekci.desktop"
 
-# BÖLÜM 2'Yİ ÇAĞIR ⚡
+# BÖLÜM 2'Yİ ÇAĞIR
 if [ -f "$KAYNAK_DIZIN/app_part2.sh" ]; then
     chmod +x "$KAYNAK_DIZIN/app_part2.sh"
     bash "$KAYNAK_DIZIN/app_part2.sh"

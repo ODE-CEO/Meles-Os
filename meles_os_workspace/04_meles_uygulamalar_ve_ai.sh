@@ -1,11 +1,11 @@
 #!/bin/bash
 # ==============================================================================
-# MODÜL 4: MELES AI, KISAYOLLAR VE SÜRÜCÜ KURUCU (BAŞLAT MENÜSÜ İNDEKSLEMESİ)
+# MODÜL 4: MELES UYGULAMALARI, KISAYOLLAR VE SÜRÜCÜ KURUCU (BAŞLAT MENÜSÜ İNDEKSLEMESİ)
 # ==============================================================================
 
 set -e
 echo "========================================================================"
-echo ">>> [MODÜL 4] MELES ÖZEL UYGULAMALARI VE MODERN ARAÇLAR EKLENİYOR..."
+echo ">>> [MODÜL 4] MELES UYGULAMALARI VE SİSTEM ARAÇLARI EKLENİYOR..."
 echo "========================================================================"
 
 mkdir -p config/includes.chroot/etc/xdg/autostart
@@ -21,7 +21,7 @@ mkdir -p config/includes.chroot/usr/share/applications
 mkdir -p config/includes.chroot/etc/sudoers.d
 rm -f config/includes.chroot/etc/sudoers.d/meles-nopasswd 2>/dev/null || true
 cat << 'SUDOEOF' > config/includes.chroot/etc/sudoers.d/meles-nopasswd
-meles ALL=(root) NOPASSWD: /usr/local/share/meles_kurulum/meles_kurulum_backend.sh, /usr/local/bin/meles-medya-cikar, /usr/local/bin/meles-kurtarma-test
+meles ALL=(root) NOPASSWD: /usr/local/share/meles_kurulum/meles_kurulum_backend.sh, /usr/local/bin/meles-medya-cikar, /usr/local/bin/meles-kurtarma-test, /usr/local/libexec/meles-usb-yazici-yardimci.py, /usr/bin/systemctl reboot, /usr/bin/systemctl reboot --ignore-inhibitors, /usr/bin/systemctl poweroff, /usr/bin/systemctl poweroff --ignore-inhibitors
 SUDOEOF
 chmod 0440 config/includes.chroot/etc/sudoers.d/meles-nopasswd
 
@@ -34,7 +34,10 @@ else
 fi
 chmod +x config/includes.chroot/usr/local/bin/meles-hizli-yukleyici.sh
 
-for ARAc in meles_glass_center.py meles_surucu_merkezi.py meles-sistem-araci.sh meles_merkez.py meles_first_run.py meles-sistem-onarim.py meles-post-install.sh meles_guncelleme_merkezi.py; do
+# Eski/çakışan MX isimli araç dosyasını temizle
+rm -f config/includes.chroot/usr/local/bin/meles_mx_araclari.py
+
+for ARAc in meles_glass_center.py meles_surucu_merkezi.py meles-sistem-araci.sh meles_merkez.py meles_first_run.py meles-sistem-onarim.py meles-post-install.sh meles_guncelleme_merkezi.py meles_arac_kutusu.py meles_flutbox_panel_menu.py meles_usb_yazici.py meles_ayarlar.py; do
     if [ ! -f "$KAYNAK_DIZIN/$ARAc" ]; then
         echo "Meles Kontrol Merkezi kaynağı bulunamadı: $ARAc" >&2
         exit 1
@@ -42,6 +45,91 @@ for ARAc in meles_glass_center.py meles_surucu_merkezi.py meles-sistem-araci.sh 
     cp "$KAYNAK_DIZIN/$ARAc" "config/includes.chroot/usr/local/bin/$ARAc"
     chmod 0755 "config/includes.chroot/usr/local/bin/$ARAc"
 done
+
+# Donanım denetimi ve düşük kaynak uyumu
+if [ -f "$KAYNAK_DIZIN/meles_donanim_denetimi.sh" ]; then
+    cp "$KAYNAK_DIZIN/meles_donanim_denetimi.sh" config/includes.chroot/usr/local/bin/meles-donanim-denetimi.sh
+    chmod 0755 config/includes.chroot/usr/local/bin/meles-donanim-denetimi.sh
+fi
+mkdir -p config/includes.chroot/etc/systemd/system/graphical.target.wants
+cat << 'DONANIM_SERVICE_EOF' > config/includes.chroot/etc/systemd/system/meles-donanim-denetimi.service
+[Unit]
+Description=Meles OS Donanim Denetimi ve Dusuk Kaynak Uyumu
+After=local-fs.target
+Before=display-manager.service gdm3.service lightdm.service sddm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/meles-donanim-denetimi.sh --apply
+RemainAfterExit=yes
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical.target
+DONANIM_SERVICE_EOF
+ln -sfn ../meles-donanim-denetimi.service \
+    config/includes.chroot/etc/systemd/system/graphical.target.wants/meles-donanim-denetimi.service
+
+# USB ISO yazıcı root yardımcı betiği
+mkdir -p config/includes.chroot/usr/local/libexec
+if [ ! -f "$KAYNAK_DIZIN/meles_usb_yazici_yardimci.py" ]; then
+    echo "USB yazıcı yardımcı betiği bulunamadı: meles_usb_yazici_yardimci.py" >&2
+    exit 1
+fi
+cp "$KAYNAK_DIZIN/meles_usb_yazici_yardimci.py" \
+    config/includes.chroot/usr/local/libexec/meles-usb-yazici-yardimci.py
+chmod 0755 config/includes.chroot/usr/local/libexec/meles-usb-yazici-yardimci.py
+
+cat << 'USBWDESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_USB_Yazici.desktop
+[Desktop Entry]
+Name=Meles USB Yazıcı
+Comment=ISO dosyasını çıkarılabilir USB belleğe yazın ve doğrulayın
+Exec=python3 /usr/local/bin/meles_usb_yazici.py
+Icon=drive-removable-media
+Type=Application
+Terminal=false
+Categories=System;Utility;
+StartupNotify=true
+USBWDESKTOPEOF
+chmod 0755 config/includes.chroot/usr/share/applications/Meles_USB_Yazici.desktop
+
+# Meles Ayarlar: kategori tabanlı sistem, güvenlik ve kişiselleştirme merkezi
+cat << 'AYARLARWRAPEOF' > config/includes.chroot/usr/local/bin/meles-ayarlar-merkez
+#!/bin/bash
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"
+export QT_XCB_GL_INTEGRATION="${QT_XCB_GL_INTEGRATION:-none}"
+export QT_STYLE_OVERRIDE="${QT_STYLE_OVERRIDE:-Fusion}"
+exec python3 /usr/local/bin/meles_ayarlar.py "$@"
+AYARLARWRAPEOF
+chmod 0755 config/includes.chroot/usr/local/bin/meles-ayarlar-merkez
+
+cat << 'AYARLARDESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Ayarlar.desktop
+[Desktop Entry]
+Name=Meles Ayarlar
+Comment=Sistem, güvenlik, ağ, donanım ve kişiselleştirme ayarları
+Exec=python3 /usr/local/bin/meles_ayarlar.py
+Icon=preferences-system
+Type=Application
+Terminal=false
+Categories=Settings;System;
+StartupNotify=true
+AYARLARDESKTOPEOF
+chmod 0755 config/includes.chroot/usr/share/applications/Meles_Ayarlar.desktop
+
+# Kendi araçlarımızın menüde yalnızca bir kez görünmesi için örtüşen eski
+# kısayolları her derlemede temizle (arka uç betikleri korunur).
+for _dup_desktop in \
+    Meles_Gelismis_Ayarlar.desktop Meles_Ince_Ayar.desktop \
+    Meles_Kontrol_Merkezi.desktop Meles_Arac_Kutusu.desktop \
+    Meles_Flutbox_Panel.desktop Kurtarma_Menusu_Test.desktop \
+    Meles_Paket_Guncelleme.desktop Meles_Paket_Yukleyici.desktop
+do
+    rm -f "config/includes.chroot/usr/share/applications/$_dup_desktop" \
+          "config/includes.chroot/etc/skel/Desktop/$_dup_desktop" \
+          "config/includes.chroot/etc/skel/Masaüstü/$_dup_desktop"
+done
+unset _dup_desktop
 
 if [ -f "$KAYNAK_DIZIN/melesguncelleme.sh" ]; then
     mkdir -p config/includes.chroot/usr/local/share/meles_guncelleme
@@ -119,6 +207,7 @@ rm -f config/includes.chroot/usr/share/applications/Meles_OS_Kur.desktop \
       config/includes.chroot/usr/local/bin/melestestkurulum \
       config/includes.chroot/usr/local/bin/melestestkurulum.sh \
       config/includes.chroot/usr/local/bin/meleskurulum.sh \
+      config/includes.chroot/usr/local/bin/meles-kurulum.sh \
       config/includes.chroot/usr/local/bin/meles_kurulum.py
 rm -rf config/includes.chroot/usr/local/bin/__pycache__
 rm -rf config/includes.chroot/usr/local/share/meles_test_kurulum
@@ -128,6 +217,10 @@ if [ -f "$KAYNAK_DIZIN/meles_kurulum_ui.py" ] && [ -f "$KAYNAK_DIZIN/meles_kurul
     cp "$KAYNAK_DIZIN/meles_kurulum_ui.py" config/includes.chroot/usr/local/share/meles_kurulum/meles_kurulum_ui.py
     cp "$KAYNAK_DIZIN/meles_kurulum_backend.sh" config/includes.chroot/usr/local/share/meles_kurulum/meles_kurulum_backend.sh
     [ -f "$KAYNAK_DIZIN/meleslogo.png" ] && cp "$KAYNAK_DIZIN/meleslogo.png" config/includes.chroot/usr/local/share/meles_kurulum/meleslogo.png
+    if [ -d "$KAYNAK_DIZIN/meles_kurulum_previews" ]; then
+        mkdir -p config/includes.chroot/usr/local/share/meles_kurulum/previews
+        cp -f "$KAYNAK_DIZIN/meles_kurulum_previews"/*.png config/includes.chroot/usr/local/share/meles_kurulum/previews/ 2>/dev/null || true
+    fi
     chmod 0755 config/includes.chroot/usr/local/share/meles_kurulum/meles_kurulum_ui.py \
                config/includes.chroot/usr/local/share/meles_kurulum/meles_kurulum_backend.sh
     if [ ! -f "$KAYNAK_DIZIN/meles_medya_cikar.py" ]; then
@@ -186,17 +279,10 @@ Categories=System;Settings;HardwareSettings;
 StartupNotify=true
 DESKTOPEOF
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Kontrol_Merkezi.desktop
-[Desktop Entry]
-Name=Meles Kontrol Merkezi
-Comment=Cam görünümlü donanım ve kaynak yönetimi
-Exec=python3 /usr/local/bin/meles_glass_center.py
-Icon=preferences-system
-Type=Application
-Terminal=false
-Categories=System;
-StartupNotify=true
-DESKTOPEOF
+# Tek kanonik ayar girişi Meles Ayarlar'dır; Meles Kontrol Merkezi, Meles
+# Araç Kutusu, Flutbox paneli, İnce Ayar ve paket araçları Meles Ayarlar
+# kartlarından açılan arka uç araçlardır ve ayrı menü girdisi oluşturmaz.
+rm -f config/includes.chroot/usr/share/applications/Meles_Kontrol_Merkezi.desktop
 
 cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Merkez.desktop
 [Desktop Entry]
@@ -210,6 +296,12 @@ Categories=System;
 StartupNotify=true
 DESKTOPEOF
 
+# Meles Araç Kutusu Meles Ayarlar kartından açılır; ayrı .desktop oluşturulmaz.
+rm -f config/includes.chroot/usr/share/applications/Meles_Arac_Kutusu.desktop
+
+# Flutbox panel ayarları Meles Ayarlar / panel kartından açılır; ayrı .desktop oluşturulmaz.
+rm -f config/includes.chroot/usr/share/applications/Meles_Flutbox_Panel.desktop
+
 # Masaüstü test kısayolu: mor-mavi hata (BSOD) ekranını gösterir, ardından
 # Meles Ayarlar ve Kurtarma Menüsü'nü açar. Görsel menü C++/Qt5'tir.
 if [ ! -f "$KAYNAK_DIZIN/meles-kurtarma-test.sh" ]; then
@@ -220,44 +312,13 @@ cp "$KAYNAK_DIZIN/meles-kurtarma-test.sh" \
     config/includes.chroot/usr/local/bin/meles-kurtarma-test
 chmod 0755 config/includes.chroot/usr/local/bin/meles-kurtarma-test
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Kurtarma_Menusu_Test.desktop
-[Desktop Entry]
-Name=Kurtarma Menüsü Test
-Comment=Hata ekranını gösterip Meles Ayarlar ve Kurtarma Menüsü'nü açar
-Exec=/usr/local/bin/meles-kurtarma-test
-Icon=preferences-system
-Type=Application
-Terminal=false
-Categories=System;Settings;
-StartupNotify=true
-DESKTOPEOF
+# Kurtarma menüsü testi Meles Ayarlar kartından çalıştırılır; masaüstü/menü
+# kısayolu oluşturulmaz, eski kopyalar kaldırılır.
+rm -f config/includes.chroot/usr/share/applications/Kurtarma_Menusu_Test.desktop \
+      config/includes.chroot/etc/skel/Desktop/Kurtarma_Menusu_Test.desktop \
+      config/includes.chroot/etc/skel/Masaüstü/Kurtarma_Menusu_Test.desktop
 
 mkdir -p config/includes.chroot/usr/local/bin
-
-cat << 'HELPEREOF' > config/includes.chroot/usr/local/bin/meles-heroic
-#!/bin/bash
-# GNOME Software canli sistemde kurulu gelmez; hafif Paket Merkezi'ne yonlendir.
-case "${XDG_CURRENT_DESKTOP:-}" in
-    *KDE*)
-        if command -v plasma-discover >/dev/null 2>&1; then
-            exec plasma-discover --search heroic
-        fi
-        ;;
-esac
-exec /usr/local/bin/meles-magaza "$@"
-HELPEREOF
-
-cat << 'HELPEREOF' > config/includes.chroot/usr/local/bin/meles-magaza
-#!/bin/bash
-case "${XDG_CURRENT_DESKTOP:-}" in
-    *KDE*)
-        if command -v plasma-discover >/dev/null 2>&1; then
-            exec plasma-discover "$@"
-        fi
-        ;;
-esac
-exec /usr/local/bin/meles-guncelleme-merkezi "$@"
-HELPEREOF
 
 cat << 'HELPEREOF' > config/includes.chroot/usr/local/bin/meles-tasking
 #!/bin/bash
@@ -300,34 +361,30 @@ esac
 HELPEREOF
 
 chmod 0755 \
-    config/includes.chroot/usr/local/bin/meles-heroic \
-    config/includes.chroot/usr/local/bin/meles-magaza \
     config/includes.chroot/usr/local/bin/meles-tasking \
     config/includes.chroot/usr/local/bin/meles-ekran-alintisi
 
-cat << DESKTOPEOF > config/includes.chroot/usr/share/applications/Meles_Heroic.desktop
-[Desktop Entry]
-Name=Heroic Games Launcher
-Comment=Heroic'i grafik uygulama mağazasında bulup kurun
-Exec=/usr/local/bin/meles-heroic
-Icon=applications-games
-Type=Application
-Terminal=false
-Categories=Game;
-StartupNotify=true
-DESKTOPEOF
+# Eski/yinelenen magaza kisayollari kaldirildi (paket merkezi zaten mevcut).
+rm -f config/includes.chroot/usr/local/bin/meles-heroic \
+      config/includes.chroot/usr/local/bin/meles-magaza \
+      config/includes.chroot/usr/share/applications/Meles_Heroic.desktop \
+      config/includes.chroot/usr/share/applications/Meles_Uygulama_Magazasi.desktop
 
-cat << DESKTOPEOF > config/includes.chroot/usr/share/applications/Meles_Uygulama_Magazasi.desktop
+# Meles İnce Ayar Meles Ayarlar kişiselleştirme kartlarından açılır; ayrı
+# .desktop oluşturulmaz. Meles Sistem Turu tek başına menüde kalır.
+rm -f config/includes.chroot/usr/share/applications/Meles_Ince_Ayar.desktop
+cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Sistem_Turu.desktop
 [Desktop Entry]
-Name=Uygulama Mağazası
-Comment=Uygulamaları grafik arayüzle bulun ve kurun
-Exec=/usr/local/bin/meles-magaza
-Icon=system-software-install
+Name=Meles Sistem Turu
+Comment=Sistem ve masaüstü araçlarını adım adım tanıyın
+Exec=/usr/local/bin/meles-tur
+Icon=help-browser
 Type=Application
 Terminal=false
-Categories=System;
+Categories=Utility;Settings;
 StartupNotify=true
 DESKTOPEOF
+chmod 0755 config/includes.chroot/usr/share/applications/Meles_Sistem_Turu.desktop
 
 # --- TELEFON BAĞLANTISI: MASAÜSTÜNE GÖRE KDE CONNECT / GSCONNECT ---
 cat << 'DESKTOPEOF' > config/includes.chroot/usr/local/bin/meles-telefon
@@ -450,31 +507,10 @@ Categories=Utility;Graphics;
 StartupNotify=true
 DESKTOPEOF
 
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Paket_Yukleyici.desktop
-[Desktop Entry]
-Name=Meles Paket Merkezi
-Comment=Depolardaki tüm paketleri arayın, kurun veya kaldırın
-Exec=/usr/local/bin/meles-hizli-yukleyici.sh
-Icon=system-software-install
-Type=Application
-Terminal=false
-Categories=System;
-StartupNotify=true
-DESKTOPEOF
-
-# Meles_Guncelleme_Merkezi.desktop (GitHub uygulama güncelleme merkezi) korunur;
-# Meles_Paket_Guncelleme.desktop ayrı bir paket/APT aracıdır.
-cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Paket_Guncelleme.desktop
-[Desktop Entry]
-Name=Meles Paket Kurma ve Güncelleme Merkezi
-Comment=Uygulamaları arayın, paket kurun ve sistemi güncelleyin
-Exec=/usr/local/bin/meles-guncelleme-merkezi
-Icon=system-software-install
-Type=Application
-Terminal=false
-Categories=System;
-StartupNotify=true
-DESKTOPEOF
+# Paket araçları yalnızca Meles Ayarlar kartlarından açılır; GitHub tabanlı
+# Meles_Guncelleme_Merkezi.desktop tek görünür güncelleme girişidir.
+rm -f config/includes.chroot/usr/share/applications/Meles_Paket_Yukleyici.desktop \
+      config/includes.chroot/usr/share/applications/Meles_Paket_Guncelleme.desktop
 
 cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Sistem_Onarim.desktop
 [Desktop Entry]
@@ -498,12 +534,18 @@ for desktop in \
     Meles_OS_Kur.desktop Meles_Test_Kurulumu.desktop \
     Meles_Surucu_Kurucu.desktop Meles_Surucu_Merkezi.desktop Meles_Tasking.desktop \
     Meles_Terminal_Modu.desktop Meles_Sistem_Onarim.desktop \
-    Meles_Paket_Yukleyici.desktop Meles_Heroic.desktop \
-    Meles_Paket_Merkezi.desktop Meles_Uygulama_Magazasi.desktop
+    Meles_Paket_Yukleyici.desktop Meles_Heroic.desktop Meles_App.desktop \
+    Meles_Paket_Merkezi.desktop Meles_Uygulama_Magazasi.desktop Meles_Suite.desktop
 do
     rm -f "config/includes.chroot/etc/skel/Desktop/$desktop"
     rm -f "config/includes.chroot/etc/skel/Masaüstü/$desktop"
 done
+
+# Eski terminal tabanli Meles App / Meles Suite araclari kaldirildi.
+rm -f config/includes.chroot/usr/local/bin/meles-app \
+      config/includes.chroot/usr/local/bin/meles-suite \
+      config/includes.chroot/usr/share/applications/Meles_App.desktop \
+      config/includes.chroot/usr/share/applications/Meles_Suite.desktop
 
 # Masaüstünü kapatıp kullanıcıyı siyah ekranda bırakan eski "Saf Terminal"
 # aracı kaldırıldı; kalıntı dosyalar ISO'ya girmez.
@@ -544,9 +586,10 @@ for desktop_dir in config/includes.chroot/etc/skel/Desktop config/includes.chroo
     cp config/includes.chroot/usr/share/applications/Meles_Merkez.desktop "$desktop_dir/Meles_Merkez.desktop"
     cp config/includes.chroot/usr/share/applications/Meles_OS_Kurulum.desktop "$desktop_dir/Meles_OS_Kurulum.desktop"
     cp config/includes.chroot/usr/share/applications/Meles_Guncelleme_Merkezi.desktop "$desktop_dir/Meles_Guncelleme_Merkezi.desktop"
-    cp config/includes.chroot/usr/share/applications/Kurtarma_Menusu_Test.desktop "$desktop_dir/Kurtarma_Menusu_Test.desktop"
+    cp config/includes.chroot/usr/share/applications/Meles_USB_Yazici.desktop "$desktop_dir/Meles_USB_Yazici.desktop"
+    rm -f "$desktop_dir/Kurtarma_Menusu_Test.desktop"
     chmod 0755 "$desktop_dir/Meles_Merkez.desktop" "$desktop_dir/Meles_OS_Kurulum.desktop" \
-               "$desktop_dir/Meles_Guncelleme_Merkezi.desktop" "$desktop_dir/Kurtarma_Menusu_Test.desktop"
+               "$desktop_dir/Meles_Guncelleme_Merkezi.desktop" "$desktop_dir/Meles_USB_Yazici.desktop"
 done
 
 cat << 'DESKTOPEOF' > config/includes.chroot/usr/share/applications/Meles_Ilk_Acilis.desktop
@@ -594,9 +637,14 @@ for dizin in "$HOME/Desktop" "$HOME/Masaüstü"; do
     else
         rm -f "$dizin/Meles_OS_Kurulum.desktop"
     fi
-    if [ -f /usr/share/applications/Kurtarma_Menusu_Test.desktop ] && [ ! -f "$dizin/Kurtarma_Menusu_Test.desktop" ]; then
-        cp /usr/share/applications/Kurtarma_Menusu_Test.desktop "$dizin/Kurtarma_Menusu_Test.desktop"
-    fi
+    rm -f "$dizin/Kurtarma_Menusu_Test.desktop" \
+          "$dizin/Meles_Gelismis_Ayarlar.desktop" \
+          "$dizin/Meles_Ince_Ayar.desktop" \
+          "$dizin/Meles_Kontrol_Merkezi.desktop" \
+          "$dizin/Meles_Arac_Kutusu.desktop" \
+          "$dizin/Meles_Flutbox_Panel.desktop" \
+          "$dizin/Meles_Paket_Guncelleme.desktop" \
+          "$dizin/Meles_Paket_Yukleyici.desktop"
     for dosya in "$dizin"/*.desktop; do
         [ -f "$dosya" ] || continue
         chmod +x "$dosya" 2>/dev/null || true

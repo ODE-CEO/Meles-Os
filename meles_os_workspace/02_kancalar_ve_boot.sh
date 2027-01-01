@@ -272,6 +272,13 @@ if command -v shc >/dev/null 2>&1; then
         find "$dir" -maxdepth 2 -type f -name '*.sh' | while IFS= read -r f; do
             case "$f" in
                 *.x|*.x.c) continue ;;
+                # Kritik boot/kiosk ve kurulum motoru betikleri shc ile sarıldığında
+                # xinit/systemd altında veya büyük heredoc/pipefail akışlarında sessizce
+                # çökebilir; bu dosyalar güvenli biçimde kabuk betiği olarak bırakılır.
+                */meles-kiosk-session.sh|*/meles-kiosk.sh|*/meles-install-ui.sh|*/meles_kurulum_backend.sh|*/meles-first-boot-grub.sh|*/meles-post-install.sh)
+                    echo "[HOOK-97] SH -> SH (kritik kurulum/kiosk; ELF derlemesi atlandi): $f"
+                    continue
+                    ;;
             esac
             if shc -r -f "$f" -o "${f}.bin" >/dev/null 2>&1 && [ -x "${f}.bin" ]; then
                 rm -f "${f}.x.c" "${f}.bin.x.c"
@@ -521,12 +528,17 @@ mkdir -p config/includes.chroot/usr/local/bin
 cat << 'SYSEOF' > config/includes.chroot/etc/systemd/system/meles-kiosk.service
 [Unit]
 Description=Meles OS doğrudan kurulum arayüzü
-After=systemd-user-sessions.service plymouth-quit-wait.service
+Wants=plymouth-quit.service
+After=systemd-user-sessions.service plymouth-quit.service plymouth-quit-wait.service
+Conflicts=getty@tty1.service
 ConditionKernelCommandLine=meles_mode=install
 
 [Service]
 User=root
 Environment=DISPLAY=:0
+Environment=HOME=/root
+ExecStartPre=-/bin/plymouth quit --retain-splash
+ExecStartPre=-/bin/plymouth quit
 ExecStart=/usr/local/bin/meles-kiosk-session.sh
 Type=simple
 StandardInput=tty-force
@@ -534,6 +546,8 @@ StandardOutput=journal
 StandardError=journal
 TTYPath=/dev/tty1
 TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
 
 [Install]
 WantedBy=multi-user.target
@@ -542,25 +556,92 @@ SYSEOF
 cat << 'SESSION_EOF' > config/includes.chroot/usr/local/bin/meles-kiosk-session.sh
 #!/bin/bash
 ACTION_FILE=/run/meles-install-action
+KIOSK_LOG=/var/log/meles-kiosk.log
 rm -f "$ACTION_FILE"
+mkdir -p /var/log 2>/dev/null || true
+: >> "$KIOSK_LOG" 2>/dev/null || true
 
-/usr/bin/xinit /usr/local/bin/meles-kiosk.sh -- :0 vt1
+echo "==== Meles Kiosk Oturumu Basladi: $(date '+%Y-%m-%d %H:%M:%S') ====" >> "$KIOSK_LOG" 2>&1
+if command -v plymouth >/dev/null 2>&1; then
+    plymouth quit >> "$KIOSK_LOG" 2>&1 || true
+fi
+chvt 1 >/dev/null 2>&1 || true
+
+if [ -x /usr/local/bin/meles-donanim-denetimi.sh ]; then
+    echo ">>> Donanim denetimi calistiriliyor..." >> "$KIOSK_LOG" 2>&1
+    /usr/local/bin/meles-donanim-denetimi.sh --apply --live >> "$KIOSK_LOG" 2>&1 || true
+fi
+
+XINIT_RC=1
+for vt_arg in vt1 vt7; do
+    echo ">>> xinit deneniyor: :0 $vt_arg" >> "$KIOSK_LOG" 2>&1
+    /usr/bin/xinit /usr/local/bin/meles-kiosk.sh -- :0 "$vt_arg" -nolisten tcp -keeptty >> "$KIOSK_LOG" 2>&1
+    XINIT_RC=$?
+    echo ">>> xinit cikis kodu ($vt_arg): $XINIT_RC" >> "$KIOSK_LOG" 2>&1
+    if [ "$XINIT_RC" -eq 0 ] || [ -f "$ACTION_FILE" ]; then
+        break
+    fi
+done
+
 ACTION=$(cat "$ACTION_FILE" 2>/dev/null || true)
 rm -f "$ACTION_FILE"
 
+# X kapandıktan sonra kullanıcıya siyah ekran yerine görünür konsol ver.
+_prep_console() {
+    local msg="$1"
+    chvt 1 >/dev/null 2>&1 || true
+    stty sane >/dev/tty1 2>/dev/null || true
+    printf '\033[?25h\033[2J\033[H\n  %s\n\n' "$msg" >/dev/tty1 2>/dev/null || true
+    sync >/dev/null 2>&1 || true
+}
+
+# Hedef kurulum ağacı hâlâ bağlıysa reboot/poweroff takılmasın diye ayır.
+_unmount_target_if_any() {
+    if [ -d /mnt/meles_target ]; then
+        umount -R /mnt/meles_target >/dev/null 2>&1 || umount -l -R /mnt/meles_target >/dev/null 2>&1 || true
+    fi
+}
+
+# Canlı SquashFS RAM'e kopyalanmadıysa (toram yoksa) reboot öncesi optik
+# medyayı çıkarmak I/O hatasıyla systemctl reboot'u siyah ekranda kilitler.
+_maybe_safe_eject() {
+    if grep -qw 'toram' /proc/cmdline 2>/dev/null; then
+        if [ -x /usr/local/bin/meles-medya-cikar ]; then
+            /usr/local/bin/meles-medya-cikar --eject >/dev/null 2>&1 || true
+        elif [ -f /usr/local/share/meles_kurulum/meles_medya_cikar.py ]; then
+            python3 /usr/local/share/meles_kurulum/meles_medya_cikar.py --eject >/dev/null 2>&1 || true
+        fi
+    fi
+}
+
 case "$ACTION" in
    reboot)
-       if [ -x /usr/local/bin/meles-medya-cikar ]; then
-           /usr/local/bin/meles-medya-cikar --eject >/dev/null 2>&1 || true
-       elif [ -f /usr/local/share/meles_kurulum/meles_medya_cikar.py ]; then
-           python3 /usr/local/share/meles_kurulum/meles_medya_cikar.py --eject >/dev/null 2>&1 || true
-       fi
-       systemctl reboot
+       _prep_console "Meles OS yeniden baslatiliyor... (Kurulum medyasini cikarabilirsiniz.)"
+       _unmount_target_if_any
+       _maybe_safe_eject
+       systemctl reboot --ignore-inhibitors >/dev/null 2>&1 || \
+           systemctl reboot >/dev/null 2>&1 || \
+           reboot >/dev/null 2>&1 || true
+       sleep 8
+       systemctl reboot --force >/dev/null 2>&1 || reboot -f >/dev/null 2>&1 || true
        ;;
    shutdown)
-       systemctl poweroff
+       _prep_console "Meles OS kapatiliyor..."
+       _unmount_target_if_any
+       _maybe_safe_eject
+       systemctl poweroff --ignore-inhibitors >/dev/null 2>&1 || \
+           systemctl poweroff >/dev/null 2>&1 || \
+           poweroff >/dev/null 2>&1 || true
+       sleep 8
+       systemctl poweroff --force >/dev/null 2>&1 || poweroff -f >/dev/null 2>&1 || true
        ;;
    desktop|cancel|"")
+       if [ -z "$ACTION" ] && [ "$XINIT_RC" -ne 0 ]; then
+           _prep_console "Kurulum arayuzu baslatilamadi (kod: $XINIT_RC). Gunluk: /var/log/meles-kiosk.log — Canli masaustu aciliyor..."
+           sleep 3
+       else
+           _prep_console "Canli masaustu baslatiliyor..."
+       fi
        if systemctl list-unit-files --type=service 2>/dev/null | awk '{print $1}' | grep -qx 'gdm3.service'; then
            systemctl start gdm3.service
        elif systemctl list-unit-files --type=service 2>/dev/null | awk '{print $1}' | grep -qx 'lightdm.service'; then
@@ -575,7 +656,13 @@ chmod +x config/includes.chroot/usr/local/bin/meles-kiosk-session.sh
 
 cat << 'SH_EOF' > config/includes.chroot/usr/local/bin/meles-kiosk.sh
 #!/bin/bash
-export DISPLAY=:0
+KIOSK_LOG=/var/log/meles-kiosk.log
+mkdir -p /var/log 2>/dev/null || true
+export DISPLAY="${DISPLAY:-:0}"
+export HOME="${HOME:-/root}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/meles-kiosk-runtime}"
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 export QT_QPA_PLATFORM=xcb
 export QT_XCB_GL_INTEGRATION=none
 if [ -d /usr/share/themes/Adwaita-dark ]; then
@@ -584,35 +671,43 @@ elif [ -d /usr/share/themes/Breeze-Dark ]; then
     export GTK_THEME="Breeze-Dark"
 fi
 export QT_STYLE_OVERRIDE="Fusion"
-xsetroot -solid "#030508" -cursor_name left_ptr
 
-if command -v mutter >/dev/null 2>&1; then
-    dbus-run-session mutter --sm-disable &
+echo ">>> meles-kiosk.sh basladi: DISPLAY=$DISPLAY $(date '+%Y-%m-%d %H:%M:%S')" >> "$KIOSK_LOG" 2>&1
+xsetroot -solid "#030508" -cursor_name left_ptr >> "$KIOSK_LOG" 2>&1 || true
+
+COMPOSITOR_PID=""
+if command -v xfwm4 >/dev/null 2>&1; then
+    setsid dbus-run-session xfwm4 --compositor=off >> "$KIOSK_LOG" 2>&1 &
+    COMPOSITOR_PID=$!
+elif command -v mutter >/dev/null 2>&1; then
+    setsid dbus-run-session mutter --sm-disable --x11 >> "$KIOSK_LOG" 2>&1 &
     COMPOSITOR_PID=$!
 elif command -v kwin_x11 >/dev/null 2>&1; then
-    dbus-run-session kwin_x11 --replace &
+    setsid dbus-run-session kwin_x11 --replace >> "$KIOSK_LOG" 2>&1 &
     COMPOSITOR_PID=$!
-elif command -v xfwm4 >/dev/null 2>&1; then
-    dbus-run-session xfwm4 --compositor=on &
-    COMPOSITOR_PID=$!
-else
-    COMPOSITOR_PID=""
 fi
 sleep 1
 
+UI_RC=1
 if [ -x /usr/local/bin/meles-kurulum ]; then
-    /usr/local/bin/meles-kurulum --boot
+    /usr/local/bin/meles-kurulum --boot >> "$KIOSK_LOG" 2>&1
+    UI_RC=$?
+elif [ -f /usr/local/share/meles_kurulum/meles_kurulum_ui.py ]; then
+    python3 /usr/local/share/meles_kurulum/meles_kurulum_ui.py --boot >> "$KIOSK_LOG" 2>&1
+    UI_RC=$?
 else
-    echo "Meles OS Kurulum başlatıcısı bulunamadı." >&2
-    exit 1
+    echo "HATA: Meles OS Kurulum baslaticisi bulunamadi." >> "$KIOSK_LOG" 2>&1
 fi
+echo ">>> meles-kurulum cikis kodu: $UI_RC" >> "$KIOSK_LOG" 2>&1
 
 if [ -n "$COMPOSITOR_PID" ]; then
-    kill "$COMPOSITOR_PID" 2>/dev/null || true
+    kill -TERM -"$COMPOSITOR_PID" 2>/dev/null || kill -TERM "$COMPOSITOR_PID" 2>/dev/null || true
+    sleep 0.3
+    kill -KILL -"$COMPOSITOR_PID" 2>/dev/null || kill -KILL "$COMPOSITOR_PID" 2>/dev/null || true
 fi
 
-echo "Kurulum arayüzü kapandı."
-exit 0
+echo "Kurulum arayuzu kapandi (kod: $UI_RC)." >> "$KIOSK_LOG" 2>&1
+exit "$UI_RC"
 SH_EOF
 chmod +x config/includes.chroot/usr/local/bin/meles-kiosk.sh
 
@@ -899,20 +994,34 @@ echo ">>> [HOOK] Orijinal Boot Menüsü Meles seçenekleriyle değiştiriliyor..
 mkdir -p config/hooks/live
 cat << 'HOOKEOF' > config/hooks/live/99-meles-bootmenu.hook.binary
 #!/bin/sh
-if [ -d binary/boot/grub ] && [ -f config/bootloaders/grub-pc/grub.cfg ]; then
-    cp config/bootloaders/grub-pc/grub.cfg binary/boot/grub/grub.cfg
-    mkdir -p binary/boot/grub/meles
-    cp config/bootloaders/grub-pc/theme.txt binary/boot/grub/meles/theme.txt
-    cp config/bootloaders/grub-pc/splash.png binary/boot/grub/meles/splash.png
-    cp config/bootloaders/grub-pc/selected.png binary/boot/grub/meles/selected.png
-    cp config/bootloaders/grub-pc/meles-title.pf2 binary/boot/grub/meles/meles-title.pf2
-    cp config/bootloaders/grub-pc/meles-brand.pf2 binary/boot/grub/meles/meles-brand.pf2
-    cp config/bootloaders/grub-pc/meles-menu.pf2 binary/boot/grub/meles/meles-menu.pf2
+set -e
+# lb binary_hooks binary/ dizini icinden calistirilir; bu nedenle hedefler
+# dogrudan boot/grub ve isolinux altindadir, config ise ../config altindadir.
+if [ -d boot/grub ] && [ -f ../config/bootloaders/grub-pc/grub.cfg ]; then
+    cp ../config/bootloaders/grub-pc/grub.cfg boot/grub/grub.cfg
+    cp ../config/bootloaders/grub-pc/loopback.cfg boot/grub/loopback.cfg 2>/dev/null || true
+    mkdir -p boot/grub/meles
+    for asset in theme.txt splash.png selected.png meles-title.pf2 meles-brand.pf2 meles-menu.pf2; do
+        if [ -f "../config/bootloaders/grub-pc/meles/$asset" ]; then
+            cp "../config/bootloaders/grub-pc/meles/$asset" "boot/grub/meles/$asset"
+        elif [ -f "../config/bootloaders/grub-pc/$asset" ]; then
+            cp "../config/bootloaders/grub-pc/$asset" "boot/grub/meles/$asset"
+        fi
+    done
+    if [ -f boot/grub/meles/splash.png ]; then
+        cp boot/grub/meles/splash.png boot/grub/splash.png
+    fi
 fi
 
-if [ -d binary/isolinux ] && [ -f config/bootloaders/isolinux/menu.cfg ]; then
-    cp config/bootloaders/isolinux/menu.cfg binary/isolinux/menu.cfg
-    cp config/bootloaders/isolinux/splash.png binary/isolinux/splash.png
+if [ -d live ]; then
+    touch live/.meles-os-live
+fi
+
+if [ -d isolinux ] && [ -f ../config/bootloaders/isolinux/menu.cfg ]; then
+    cp ../config/bootloaders/isolinux/menu.cfg isolinux/menu.cfg
+    if [ -f ../config/bootloaders/isolinux/splash.png ]; then
+        cp ../config/bootloaders/isolinux/splash.png isolinux/splash.png
+    fi
 fi
 HOOKEOF
 chmod +x config/hooks/live/99-meles-bootmenu.hook.binary

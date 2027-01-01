@@ -42,29 +42,54 @@ mkdir -p config/includes.chroot/usr/share/gnome-shell/extensions/meles-notificat
 mkdir -p config/includes.chroot/usr/share/gnome-shell/theme
 
 cat << 'GRUB_THEME_EOF' > config/includes.chroot/usr/share/grub/themes/meles/theme.txt
+# Meles OS kurulu sistem GRUB temasi: sade, yuksek kontrastli, derleme kodu yok.
 desktop-image: "background.png"
-title-text: "MELES OS | KURULU SISTEM"
-title-color: "#ffffff"
+title-text: ""
+title-color: "#f8fafc"
+
++ label {
+    text = "Baslamak icin bir secenek secin"
+    color = "#93c5fd"
+    align = "center"
+    left = 25%
+    top = 36%
+    width = 50%
+    height = 32
+}
 
 + boot_menu {
-    left = 10%
-    top = 24%
-    width = 80%
-    height = 68%
-    item_color = "#c8c8c8"
+    left = 23%
+    top = 41%
+    width = 54%
+    height = 50%
+    item_color = "#dbe6f5"
     selected_item_color = "#ffffff"
-    selected_item_pixmap = "selected.png"
-    item_height = 42
-    item_padding = 8
-    item_spacing = 4
+    selected_item_pixmap_style = "selected_*.png"
+    item_height = 46
+    item_padding = 10
+    item_spacing = 6
     scrollbar = false
 }
 GRUB_THEME_EOF
 
-convert -size 960x48 xc:'#262626' -stroke '#ffffff' -strokewidth 1 \
-    -fill none -draw 'roundrectangle 0,0 959,47 10,10' \
+GRUB_THEME_DIR="config/includes.chroot/usr/share/grub/themes/meles"
+convert -size 1040x50 xc:'#163a5c' -sparse-color Barycentric '0,0 #163a5c 0,49 #0b2238' \
+    -stroke '#38bdf8' -strokewidth 2 -fill none \
+    -draw 'roundrectangle 1,1 1038,48 12,12' \
     -type TrueColorMatte -depth 8 \
-    PNG32:config/includes.chroot/usr/share/grub/themes/meles/selected.png
+    PNG32:"$GRUB_THEME_DIR/selected.png"
+# GRUB meşgul öğe vurgusu 9 dilimli pixmap stili ister
+# (selected_item_pixmap_style = "selected_*.png"); tek parça PNG çalışmaz.
+convert "$GRUB_THEME_DIR/selected.png" -crop 12x12+0+0 +repage PNG32:"$GRUB_THEME_DIR/selected_nw.png"
+convert "$GRUB_THEME_DIR/selected.png" -crop 12x12+1028+0 +repage PNG32:"$GRUB_THEME_DIR/selected_ne.png"
+convert "$GRUB_THEME_DIR/selected.png" -crop 12x12+0+38 +repage PNG32:"$GRUB_THEME_DIR/selected_sw.png"
+convert "$GRUB_THEME_DIR/selected.png" -crop 12x12+1028+38 +repage PNG32:"$GRUB_THEME_DIR/selected_se.png"
+convert "$GRUB_THEME_DIR/selected.png" -crop 32x12+12+0 +repage PNG32:"$GRUB_THEME_DIR/selected_n.png"
+convert "$GRUB_THEME_DIR/selected.png" -crop 32x12+12+38 +repage PNG32:"$GRUB_THEME_DIR/selected_s.png"
+convert "$GRUB_THEME_DIR/selected.png" -crop 12x26+0+12 +repage PNG32:"$GRUB_THEME_DIR/selected_w.png"
+convert "$GRUB_THEME_DIR/selected.png" -crop 12x26+1028+12 +repage PNG32:"$GRUB_THEME_DIR/selected_e.png"
+convert "$GRUB_THEME_DIR/selected.png" -crop 32x26+12+12 +repage PNG32:"$GRUB_THEME_DIR/selected_c.png"
+unset GRUB_THEME_DIR
 
 # ==============================================================================
 # SAĞ ALTTAN ANİMASYONLU BİLDİRİM MOTORU (GNOME EXTENSION - GNOME GÖRÜNÜMÜ)
@@ -469,7 +494,7 @@ HOOKEOF
 chmod +x config/hooks/normal/09-ram-optimization.hook.chroot
 
 # ==============================================================================
-# GNOME ŞEMA MÜHÜRLERİ (ARCMENU, DASH-TO-PANEL, SİSTEM KÖKÜ) - GNOME GÖRÜNÜMÜ
+# GNOME ŞEMA MÜHÜRLERİ (ARCMENU, DASH-TO-DOCK, SİSTEM KÖKÜ) - GNOME GÖRÜNÜMÜ
 # ==============================================================================
 # MÜHÜR 1: ARCMENU (MELES 'M' LOGOSU, WINDOWS DÜZENİ, ORTADAN AÇILAN MENÜ)
 cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/97-meles-arcmenu.gschema.override
@@ -479,9 +504,9 @@ menu-button-icon='Custom_Icon'
 menu-button-appearance='Icon'
 custom-menu-button-icon='/usr/share/icons/meleslogo.png'
 custom-menu-button-icon-size=24.0
-position-in-panel='Center'
-force-menu-location='BottomCentered'
-menu-position-alignment=50
+position-in-panel='Left'
+force-menu-location='Off'
+menu-position-alignment=0
 menu-hotkey='Super_L'
 multi-monitor=true
 distro-icon=0
@@ -489,31 +514,40 @@ show-activities-button=false
 GSCHEMAEOF
 
 # ==============================================================================
-# MÜHÜR 2: DASH-TO-PANEL DÜZENİ (ORTALANMIŞ, SADECE SİMGE GÖREV ÇUBUĞU)
+# MÜHÜR 2: DASH-TO-DOCK DÜZENİ (ALT ORTA, YÜZEN YUVARLAK DOCK)
 # ==============================================================================
-cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-dash-to-panel.gschema.override
-[org.gnome.shell.extensions.dash-to-panel]
-panel-position='BOTTOM'
-panel-size=32
-multi-monitors=true
-appicon-margin=2
-appicon-padding=4
-tray-padding=6
-dot-position='BOTTOM'
-trans-use-custom-bg=true
-trans-bg-color='#000000'
-trans-use-custom-opacity=true
-trans-panel-opacity=0.96
-show-activities-button=false
-group-apps=true
+cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-dash-to-dock.gschema.override
+[org.gnome.shell.extensions.dash-to-dock]
+dock-position='BOTTOM'
+extend-height=false
+height-fraction=0.9
+dash-max-icon-size=48
+icon-size-fixed=false
+transparency-mode='FIXED'
+background-opacity=0.78
+custom-background-color=true
+background-color='#0d1117'
+apply-custom-theme=true
+custom-theme-shrink=true
+force-straight-corner=false
+autohide=false
+intellihide=false
+dock-fixed=true
 show-favorites=true
-show-running-apps=true
-show-showdesktop-hover=true
+show-running=true
+show-mounts=false
+show-trash=false
+show-show-apps-button=true
+show-apps-at-top=true
+disable-overview-on-startup=true
+multi-monitor=true
+isolate-monitors=false
 isolate-workspaces=false
-hide-overview-on-startup=true
-panel-element-positions-monitors-sync=true
-panel-element-positions='{"0":[{"element":"showAppsButton","visible":false,"position":"stackedTL"},{"element":"activitiesButton","visible":false,"position":"stackedTL"},{"element":"leftBox","visible":true,"position":"centered"},{"element":"taskbar","visible":true,"position":"centered"},{"element":"centerBox","visible":true,"position":"stackedBR"},{"element":"rightBox","visible":true,"position":"stackedBR"},{"element":"dateMenu","visible":true,"position":"stackedBR"},{"element":"systemMenu","visible":true,"position":"stackedBR"},{"element":"desktopButton","visible":true,"position":"stackedBR"}]}'
+running-indicator-style='DOTS'
+click-action='minimize-or-previews'
+scroll-action='switch-workspace'
 GSCHEMAEOF
+rm -f config/includes.chroot/usr/share/glib-2.0/schemas/98-meles-dash-to-panel.gschema.override
 
 # ==============================================================================
 # MÜHÜR 3: SİSTEM KÖKÜ (SAF KOYU TEMA, JETBRAINS MONO & MUTTER SİYAH BAŞLIK)
@@ -521,7 +555,7 @@ GSCHEMAEOF
 cat << 'GSCHEMAEOF' > config/includes.chroot/usr/share/glib-2.0/schemas/99-meles-os.gschema.override
 [org.gnome.shell]
 disable-user-extensions=false
-enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'appindicatorsupport@rgcjonas.gmail.com', 'caffeine@patapon.info', 'meles-notifications@melesos', 'ding@rastersoft.com']
+enabled-extensions=['dash-to-dock@micxgx.gmail.com', 'arcmenu@arcmenu.com', 'appindicatorsupport@rgcjonas.gmail.com', 'caffeine@patapon.info', 'meles-notifications@melesos', 'ding@rastersoft.com']
 favorite-apps=['org.gnome.Terminal.desktop', 'org.gnome.Nautilus.desktop', 'Meles_Merkez.desktop']
 
 [org.gnome.desktop.background]
@@ -768,8 +802,12 @@ GTKEOF
 
     # Modern Koyu XFCE Panel & Whisker CSS
     cat << 'XFCECSSEOF' > config/includes.chroot/etc/skel/.config/gtk-3.0/gtk.css
+/* Meles XFCE: tek tam genislikli alt panel, ortalanmis gorev listesi ikonlari */
+#XfcePanelWindow,
+window.xfce4-panel,
 .xfce4-panel {
     background-color: rgba(11, 16, 27, 0.94);
+    background-image: none;
     color: #e2e8f0;
     border-top: 1px solid #1e293b;
 }
@@ -778,8 +816,11 @@ GTKEOF
 .xfce4-panel label,
 .xfce4-panel clock {
     background: transparent;
+    background-image: none;
     border: none;
     border-radius: 8px;
+    box-shadow: none;
+    text-shadow: none;
     color: #e2e8f0;
     font-weight: 600;
 }
@@ -789,25 +830,64 @@ GTKEOF
     color: #ffffff;
 }
 
+/* Tasklist: ikonun buton icinde tam ortalanmasi icin padding/margin sifirlanir.
+   Xfce tasklist kendi image{min-height:16px} kuralini eklediginden ikon
+   dolgu ve minimum boyutlari burada 2px'e sabitlenir. */
+.xfce4-panel .tasklist,
+.xfce4-panel #tasklist-3 {
+    padding: 0;
+    margin: 0;
+}
+
 .xfce4-panel .tasklist button,
-.xfce4-panel #tasklist-3 button {
+.xfce4-panel .tasklist .toggle,
+.xfce4-panel #tasklist-3 button,
+.xfce4-panel #tasklist-3 .toggle {
     margin: 4px 3px;
-    padding: 0 9px;
+    padding: 0;
+    min-width: 36px;
+    min-height: 36px;
     border-radius: 9px;
+    background-image: none;
+}
+
+.xfce4-panel .tasklist button box,
+.xfce4-panel .tasklist .toggle box,
+.xfce4-panel #tasklist-3 button box,
+.xfce4-panel #tasklist-3 .toggle box {
+    padding: 0;
+    margin: 0;
+}
+
+.xfce4-panel .tasklist button image,
+.xfce4-panel .tasklist .toggle image,
+.xfce4-panel #tasklist-3 button image,
+.xfce4-panel #tasklist-3 .toggle image {
+    padding: 0;
+    margin: 0;
+    min-width: 24px;
+    min-height: 24px;
+    -gtk-icon-transform: none;
 }
 
 .xfce4-panel .tasklist button:checked,
 .xfce4-panel .tasklist button:active,
+.xfce4-panel .tasklist .toggle:checked,
+.xfce4-panel .tasklist .toggle:active,
 .xfce4-panel #tasklist-3 button:checked,
-.xfce4-panel #tasklist-3 button:active {
+.xfce4-panel #tasklist-3 button:active,
+.xfce4-panel #tasklist-3 .toggle:checked,
+.xfce4-panel #tasklist-3 .toggle:active {
     background-color: rgba(56, 189, 248, 0.22);
     border-bottom: 2px solid #38bdf8;
     color: #ffffff;
 }
 
 .xfce4-panel #whiskermenu-button {
-    padding: 2px 10px;
-    margin: 3px 4px;
+    padding: 4px;
+    margin: 4px;
+    min-width: 36px;
+    min-height: 36px;
     border-radius: 9px;
 }
 
@@ -858,6 +938,38 @@ XSET_EOF
   </property>
 </channel>
 XFWM_EOF
+
+    cat << 'XFDESKTOP_EOF' > config/includes.chroot/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfdesktop.xml
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfdesktop" version="1.0">
+  <property name="desktop-icons" type="empty">
+    <property name="icon-size" type="uint" value="32"/>
+    <property name="single-click" type="bool" value="true"/>
+    <property name="use-custom-font-size" type="bool" value="true"/>
+    <property name="font-size" type="double" value="9"/>
+    <property name="show-hidden" type="bool" value="false"/>
+    <property name="show-thumbnails" type="bool" value="true"/>
+  </property>
+</channel>
+XFDESKTOP_EOF
+
+    cat << 'XFDESKTOPCFG_EOF' > config/includes.chroot/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-desktop" version="1.0">
+  <property name="backdrop" type="empty">
+    <property name="single-workspace-mode" type="bool" value="true"/>
+    <property name="screen0" type="empty">
+      <property name="monitorscreen" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="last-image" type="string" value="/usr/share/backgrounds/meles/arkaplan5.png"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="color-style" type="int" value="0"/>
+        </property>
+      </property>
+    </property>
+  </property>
+</channel>
+XFDESKTOPCFG_EOF
 
     cat << 'XPANEL_EOF' > config/includes.chroot/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -972,9 +1084,18 @@ XNOTIFY_EOF
 [ "${MELES_MACOS_SESSION:-0}" = "1" ] && exit 0
 # Tek tam genişlikli alt panel: başlat menüsü solda, görev listesi iki
 # şeffaf ayırıcı arasında ortada, sistem tepsisi ve saat sağda.
-FLAG="$HOME/.config/meles-xfce-ilk-ayar-v3.done"
+FLAG="$HOME/.config/meles-xfce-ilk-ayar-v4.done"
 [ -e "$FLAG" ] && exit 0
 mkdir -p "$HOME/.config"
+# Masaustu ikon boyutu ve gorunurlugu icin eksik kanal dosyalarini tohumla.
+for XF in xfdesktop.xml xfce4-desktop.xml; do
+    if [ ! -f "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/$XF" ] && \
+       [ -f "/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/$XF" ]; then
+        mkdir -p "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
+        cp -f "/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/$XF" \
+            "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/$XF" 2>/dev/null || true
+    fi
+done
 
 sleep 1
 # Eski üç ayrı panelli veya length=1 hatalı kullanıcı yapılandırmasını düzelt.
@@ -995,9 +1116,9 @@ if command -v xfconf-query >/dev/null 2>&1; then
     xfconf-query -c xfwm4 -p /general/theme -s "Arc-Dark" 2>/dev/null || true
     xfconf-query -c xfwm4 -p /general/use_compositing -s false 2>/dev/null || true
     xfconf-query -c xfce4-panel -p /panels/panel-1/position -s "p=10;x=0;y=0" 2>/dev/null || true
-    xfconf-query -c xfce4-panel -p /panels/panel-1/length -t uint -s 100 2>/dev/null || \
-        (xfconf-query -c xfce4-panel -p /panels/panel-1/length -r 2>/dev/null || true; \
-         xfconf-query -c xfce4-panel -p /panels/panel-1/length -n -t uint -s 100 2>/dev/null || true)
+    # length yanlis tipte (double) kalmis olabilir; silip uint 100 olarak yeniden olustur.
+    xfconf-query -c xfce4-panel -p /panels/panel-1/length -r 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /panels/panel-1/length -n -t uint -s 100 2>/dev/null || true
     xfconf-query -c xfce4-panel -p /panels/panel-1/length-adjust -t bool -s false 2>/dev/null || true
     xfconf-query -c xfce4-panel -p /panels/panel-1/size -t uint -s 44 2>/dev/null || true
     xfconf-query -c xfce4-panel -p /panels/panel-1/mode -t uint -s 0 2>/dev/null || true
@@ -1011,6 +1132,15 @@ if command -v xfconf-query >/dev/null 2>&1; then
     xfconf-query -c xfce4-panel -p /plugins/plugin-3/flat-buttons -t bool -s true 2>/dev/null || true
     xfconf-query -c xfce4-panel -p /plugins/plugin-3/show-handle -t bool -s false 2>/dev/null || true
     xfconf-query -c xfce4-panel -p /plugins/plugin-3/sort-order -t uint -s 4 2>/dev/null || true
+
+    # Masaustu simgeleri: 32px ikon, tek tiklama, tasma yapmayan etiketler.
+    xfconf-query -c xfdesktop -p /desktop-icons/icon-size -n -t uint -s 32 2>/dev/null || \
+        xfconf-query -c xfdesktop -p /desktop-icons/icon-size -s 32 2>/dev/null || true
+    xfconf-query -c xfdesktop -p /desktop-icons/use-custom-font-size -n -t bool -s true 2>/dev/null || true
+    xfconf-query -c xfdesktop -p /desktop-icons/font-size -n -t double -s 9 2>/dev/null || true
+    xfconf-query -c xfdesktop -p /desktop-icons/single-click -n -t bool -s true 2>/dev/null || true
+    xfconf-query -c xfdesktop -p /desktop-icons/show-hidden -n -t bool -s false 2>/dev/null || true
+    xfconf-query -c xfdesktop -p /desktop-icons/show-thumbnails -n -t bool -s true 2>/dev/null || true
 
     WP="/usr/share/backgrounds/meles/arkaplan5.png"
     if [ -f "$WP" ]; then
@@ -1392,8 +1522,77 @@ MACAUTO_EOF
 # Alt kenarda ortalanmış ikon görev çubuğu, koyu Meles stili.
 # ==============================================================================
 mkdir -p config/includes.chroot/usr/share/xsessions \
-         config/includes.chroot/usr/share/meles-flutbox \
+         config/includes.chroot/usr/share/meles-flutbox/pixmaps \
          config/includes.chroot/usr/share/applications
+
+# Modern, yuvarlak XPM pencere başlık düğmeleri (18x18 px, 0 MB ekstra RAM).
+python3 - << 'XPMGEN_EOF'
+from pathlib import Path
+
+out = Path("config/includes.chroot/usr/share/meles-flutbox/pixmaps")
+out.mkdir(parents=True, exist_ok=True)
+
+BG = "#111827"
+BG_U = "#0b1120"
+
+def write_xpm(name, bg, circle, glyph=None, glyph_color="#0f172a"):
+    size = 18
+    cx = cy = 8.5
+    r_outer = 5.6
+    r_inner = 4.6
+    chars = {bg: ".", circle: "o"}
+    if glyph:
+        chars[glyph_color] = "x"
+    rows = []
+    for y in range(size):
+        row = []
+        for x in range(size):
+            d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+            ch = "."
+            if d <= r_outer:
+                ch = "o"
+            if glyph == "close" and d <= 3.0 and abs(abs(x - cx) - abs(y - cy)) <= 0.7:
+                ch = "x"
+            elif glyph == "min" and abs(y - (cy + 0.3)) <= 0.65 and abs(x - cx) <= 2.6:
+                ch = "x"
+            elif glyph == "max" and d <= 3.0 and (abs(abs(x - cx) - 1.9) <= 0.6 or abs(abs(y - cy) - 1.9) <= 0.6) and abs(x - cx) <= 2.4 and abs(y - cy) <= 2.4:
+                ch = "x"
+            elif glyph == "stick" and d <= 1.8:
+                ch = "x"
+            row.append(ch)
+        rows.append("".join(row))
+    palette = [f'"{sym} c {col}",' for col, sym in chars.items()]
+    lines = [
+        "/* XPM */",
+        f'static char * {name}_xpm[] = {{',
+        f'"{size} {size} {len(chars)} 1",',
+        *palette,
+        *[f'"{r}"{"," if i < size - 1 else ""}' for i, r in enumerate(rows)],
+        "};",
+    ]
+    (out / f"{name}.xpm").write_text("\n".join(lines) + "\n", encoding="ascii")
+
+write_xpm("close", BG, "#f87171", "close", "#450a0a")
+write_xpm("close_unfocus", BG_U, "#334155")
+write_xpm("close_pressed", BG, "#dc2626", "close", "#fef2f2")
+
+write_xpm("iconify", BG, "#fbbf24", "min", "#451a03")
+write_xpm("iconify_unfocus", BG_U, "#334155")
+write_xpm("iconify_pressed", BG, "#d97706", "min", "#fffbeb")
+
+write_xpm("max", BG, "#4ade80", "max", "#052e16")
+write_xpm("max_unfocus", BG_U, "#334155")
+write_xpm("max_pressed", BG, "#16a34a", "max", "#f0fdf4")
+
+write_xpm("stick", BG, "#1e293b", "stick", "#64748b")
+write_xpm("stick_unfocus", BG_U, "#1e293b")
+write_xpm("stick_pressed", BG, "#38bdf8", "stick", "#082f49")
+
+write_xpm("stuck", BG, "#38bdf8", "stick", "#082f49")
+write_xpm("stuck_unfocus", BG_U, "#334155", "stick", "#94a3b8")
+write_xpm("stuck_pressed", BG, "#0284c7", "stick", "#e0f2fe")
+XPMGEN_EOF
+chmod 0644 config/includes.chroot/usr/share/meles-flutbox/pixmaps/*.xpm
 
 cat << 'FLUTDESKTOP_EOF' > config/includes.chroot/usr/share/xsessions/flutbox.desktop
 [Desktop Entry]
@@ -1412,7 +1611,7 @@ cat << 'ROFIDESKTOP_EOF' > config/includes.chroot/usr/share/applications/meles-r
 Name=Uygulama Başlatıcı
 Comment=Rofi ile uygulama arayın ve başlatın
 Exec=rofi -show drun
-Icon=system-search
+Icon=start-here
 Type=Application
 Terminal=false
 Categories=Utility;
@@ -1421,36 +1620,53 @@ StartupNotify=false
 ROFIDESKTOP_EOF
 chmod 0644 config/includes.chroot/usr/share/applications/meles-rofi-launcher.desktop
 
+cat << 'FLUTTERMDESK_EOF' > config/includes.chroot/usr/share/applications/meles-flutbox-terminal.desktop
+[Desktop Entry]
+Name=Meles Terminal
+Comment=Hafif XTerm uçbirimi
+Exec=xterm -fa "DejaVu Sans Mono" -fs 10 -bg "#0f172a" -fg "#f1f5f9"
+Icon=utilities-terminal
+Type=Application
+Terminal=false
+Categories=System;TerminalEmulator;
+NoDisplay=true
+StartupNotify=false
+FLUTTERMDESK_EOF
+chmod 0644 config/includes.chroot/usr/share/applications/meles-flutbox-terminal.desktop
+
 cat << 'FLUTSTYLE_EOF' > config/includes.chroot/usr/share/meles-flutbox/style
-# Meles OS - Flutbox (Ultra Hafif) Fluxbox stili
-# Koyu lacivert zemin, slate basliklar ve gok mavisi vurgular.
+# Meles OS - Flutbox (Ultra Hafif) modern Fluxbox stili
+# Koyu obsidian zemin, yuvarlak XPM pencere dugmeleri, ince vurgu cerceveleri.
 
 ############################ BACKGROUND ########
 # Meles duvar kâğıdı: xfdesktop/feh tarafından yönetilir; fbsetbg üzerini boyamasın.
 background: unset
-background.color: #0b1020
+background.color: #0b1120
 
 ############################ FONTS #############
-menu.frame.font: sans-9
-menu.title.font: sans-10:bold
-toolbar.clock.font: sans-9:bold
-toolbar.workspace.font: sans-9
-toolbar.iconbar.focused.font: sans-8:bold
-toolbar.iconbar.unfocused.font: sans-8
-window.font: sans-9
+menu.frame.font: Inter-9.5
+menu.title.font: Inter-10:bold
+toolbar.clock.font: Inter-9.5:bold
+toolbar.workspace.font: Inter-9
+toolbar.iconbar.focused.font: Inter-9:bold
+toolbar.iconbar.unfocused.font: Inter-9
+window.font: Inter-9.5:bold
 
 ############################ MENU ##############
-menu.bevelWidth: 1
-menu.borderColor: #1e293b
+menu.bevelWidth: 0
+menu.borderColor: #334155
 menu.borderWidth: 1
+menu.itemHeight: 26
+menu.titleHeight: 28
 menu.bullet.position: Right
 menu.bullet: triangle
+menu.roundCorners: TopLeft TopRight BottomLeft BottomRight
 menu.frame.underlineColor: #38bdf8
 
 menu.title: flat
 menu.title.justify: center
-menu.title.color: #0b1020
-menu.title.colorTo: #0b1020
+menu.title.color: #0b1120
+menu.title.colorTo: #0b1120
 menu.title.textColor: #38bdf8
 
 menu.frame: flat
@@ -1465,31 +1681,31 @@ menu.hilite.color: #1e3a5f
 menu.hilite.textColor: #ffffff
 
 ############################ TOOLBAR ###########
-toolbar.bevelWidth: 1
+toolbar.bevelWidth: 0
 toolbar.borderWidth: 1
-toolbar.borderColor: #1e293b
-toolbar.height: 24
+toolbar.borderColor: #334155
+toolbar.height: 28
 toolbar.justify: center
 
 toolbar: flat
-toolbar.color: #0b1020
-toolbar.colorTo: #0b1020
+toolbar.color: #0f172a
+toolbar.colorTo: #0f172a
 
 toolbar.clock: flat
 toolbar.clock.justify: center
-toolbar.clock.color: #0b1020
-toolbar.clock.colorTo: #0b1020
-toolbar.clock.textColor: #e2e8f0
+toolbar.clock.color: #0f172a
+toolbar.clock.colorTo: #0f172a
+toolbar.clock.textColor: #f1f5f9
 
 toolbar.workspace: flat
 toolbar.workspace.justify: Center
-toolbar.workspace.color: #0b1020
-toolbar.workspace.colorTo: #0b1020
+toolbar.workspace.color: #0f172a
+toolbar.workspace.colorTo: #0f172a
 toolbar.workspace.textColor: #94a3b8
 
 toolbar.button: flat
-toolbar.button.color: #0b1020
-toolbar.button.colorTo: #0b1020
+toolbar.button.color: #0f172a
+toolbar.button.colorTo: #0f172a
 toolbar.button.picColor: #94a3b8
 toolbar.button.pressed: flat
 toolbar.button.pressed.color: #1e293b
@@ -1499,14 +1715,14 @@ toolbar.button.pressed.picColor: #38bdf8
 toolbar.iconbar.borderWidth: 1
 toolbar.iconbar.borderColor: #1e293b
 toolbar.iconbar.empty: flat
-toolbar.iconbar.empty.color: #0b1020
-toolbar.iconbar.empty.colorTo: #0b1020
+toolbar.iconbar.empty.color: #0f172a
+toolbar.iconbar.empty.colorTo: #0f172a
 
 toolbar.iconbar.focused.borderWidth: 1
 toolbar.iconbar.focused.borderColor: #38bdf8
 toolbar.iconbar.focused: flat
-toolbar.iconbar.focused.color: #1e293b
-toolbar.iconbar.focused.colorTo: #1e293b
+toolbar.iconbar.focused.color: #1e3a5f
+toolbar.iconbar.focused.colorTo: #1e3a5f
 toolbar.iconbar.focused.textColor: #ffffff
 toolbar.iconbar.focused.justify: center
 
@@ -1522,49 +1738,66 @@ toolbar.iconbar.unfocused.justify: center
 window.bevelWidth: 0
 window.shade: false
 window.borderWidth: 1
-window.borderColor: #1e293b
+window.borderColor: #334155
+window.roundCorners: TopLeft TopRight
 window.justify: Center
-window.title.height: 24
+window.title.height: 28
 
 window.title.focus: flat
-window.title.focus.color: #1e293b
-window.title.focus.colorTo: #1e293b
+window.title.focus.color: #111827
+window.title.focus.colorTo: #111827
 window.title.unfocus: flat
-window.title.unfocus.color: #0f172a
-window.title.unfocus.colorTo: #0f172a
+window.title.unfocus.color: #0b1120
+window.title.unfocus.colorTo: #0b1120
 
 window.label.focus: flat
-window.label.focus.color: #1e293b
-window.label.focus.colorTo: #1e293b
-window.label.focus.textColor: #ffffff
+window.label.focus.color: #111827
+window.label.focus.colorTo: #111827
+window.label.focus.textColor: #f8fafc
 window.label.unfocus: flat
-window.label.unfocus.color: #0f172a
-window.label.unfocus.colorTo: #0f172a
-window.label.unfocus.textColor: #94a3b8
+window.label.unfocus.color: #0b1120
+window.label.unfocus.colorTo: #0b1120
+window.label.unfocus.textColor: #64748b
 
 window.button.focus: flat
-window.button.focus.color: #1e293b
-window.button.focus.colorTo: #1e293b
+window.button.focus.color: #111827
+window.button.focus.colorTo: #111827
 window.button.focus.picColor: #e2e8f0
 window.button.unfocus: flat
-window.button.unfocus.Color: #0f172a
-window.button.unfocus.ColorTo: #0f172a
-window.button.unfocus.picColor: #94a3b8
+window.button.unfocus.color: #0b1120
+window.button.unfocus.colorTo: #0b1120
+window.button.unfocus.picColor: #64748b
 window.button.pressed: flat
-window.button.pressed.color: #38bdf8
-window.button.pressed.colorTo: #38bdf8
-window.button.pressed.picColor: #0b1020
+window.button.pressed.color: #1e293b
+window.button.pressed.colorTo: #1e293b
+window.button.pressed.picColor: #38bdf8
+
+window.close.pixmap: /usr/share/meles-flutbox/pixmaps/close.xpm
+window.close.unfocus.pixmap: /usr/share/meles-flutbox/pixmaps/close_unfocus.xpm
+window.close.pressed.pixmap: /usr/share/meles-flutbox/pixmaps/close_pressed.xpm
+window.iconify.pixmap: /usr/share/meles-flutbox/pixmaps/iconify.xpm
+window.iconify.unfocus.pixmap: /usr/share/meles-flutbox/pixmaps/iconify_unfocus.xpm
+window.iconify.pressed.pixmap: /usr/share/meles-flutbox/pixmaps/iconify_pressed.xpm
+window.maximize.pixmap: /usr/share/meles-flutbox/pixmaps/max.xpm
+window.maximize.unfocus.pixmap: /usr/share/meles-flutbox/pixmaps/max_unfocus.xpm
+window.maximize.pressed.pixmap: /usr/share/meles-flutbox/pixmaps/max_pressed.xpm
+window.stick.pixmap: /usr/share/meles-flutbox/pixmaps/stick.xpm
+window.stick.unfocus.pixmap: /usr/share/meles-flutbox/pixmaps/stick_unfocus.xpm
+window.stick.pressed.pixmap: /usr/share/meles-flutbox/pixmaps/stick_pressed.xpm
+window.stuck.pixmap: /usr/share/meles-flutbox/pixmaps/stuck.xpm
+window.stuck.unfocus.pixmap: /usr/share/meles-flutbox/pixmaps/stuck_unfocus.xpm
+window.stuck.pressed.pixmap: /usr/share/meles-flutbox/pixmaps/stuck_pressed.xpm
 
 window.handle.focus: flat
-window.handle.focus.color: #1e293b
-window.handle.focus.colorTo: #1e293b
+window.handle.focus.color: #111827
+window.handle.focus.colorTo: #111827
 window.handle.unfocus: flat
-window.handle.unfocus.color: #0f172a
-window.handle.unfocus.colorTo: #0f172a
-window.handleWidth: 3
+window.handle.unfocus.color: #0b1120
+window.handle.unfocus.colorTo: #0b1120
+window.handleWidth: 4
 window.grip.focus: flat
-window.grip.focus.color: #334155
-window.grip.focus.colorTo: #334155
+window.grip.focus.color: #38bdf8
+window.grip.focus.colorTo: #38bdf8
 window.grip.unfocus: flat
 window.grip.unfocus.color: #1e293b
 window.grip.unfocus.colorTo: #1e293b
@@ -1572,20 +1805,32 @@ FLUTSTYLE_EOF
 chmod 0644 config/includes.chroot/usr/share/meles-flutbox/style
 
 cat << 'FLUTMENU_EOF' > config/includes.chroot/usr/share/meles-flutbox/menu
-# Meles OS Flutbox baslat menusu (Fluxbox)
-[submenu] (Uygulamalar)
-    [exec] (Uygulama Ara - Rofi) {rofi -show drun}
-    [exec] (Terminal) {xterm -fa "DejaVu Sans Mono" -fs 10 -bg "#0b1020" -fg "#e2e8f0"}
-    [exec] (Dosya Yoneticisi) {thunar}
-    [sep]
+# Meles OS Flutbox baslat menusu (Fluxbox + tint2 sag tik menusu)
+[begin] (Meles Flutbox)
+[exec] (Uygulama Ara - Rofi) {rofi -show drun}
+[exec] (Dosya Yoneticisi) {thunar}
+[exec] (Terminal) {xterm -fa "DejaVu Sans Mono" -fs 10 -bg "#0f172a" -fg "#f1f5f9"}
+[sep]
+[submenu] (Gorev Cubugu)
+    [exec] (Gorev Cubuguna Kisayol Ekle...) {/usr/local/bin/meles_flutbox_panel_menu.py --add-shortcut}
+    [exec] (Gorev Cubugu Ayarlari...) {/usr/local/bin/meles_flutbox_panel_menu.py --settings}
+    [exec] (Tint2 Gelismis Ayarlari) {tint2conf}
+[end]
+[submenu] (Meles Uygulamalari)
     [exec] (Meles Karsilama) {/usr/local/bin/meles-karsilama}
     [exec] (Meles Merkez) {/usr/local/bin/meles-karsilama --act-merkez}
+    [exec] (Meles Arac Kutusu) {/usr/local/bin/meles_arac_kutusu.py}
     [exec] (Meles Guncelleme Merkezi) {/usr/local/bin/meles-os-guncelleme}
     [exec] (Meles Paket Merkezi) {/usr/local/bin/meles-hizli-yukleyici.sh}
-    [exec] (Meles Ince Ayar) {/usr/local/bin/meles-ayarlar-gui}
-    [sep]
-    [exec] (Tum Uygulamalar) {rofi -show drun}
 [end]
+[submenu] (Ayarlar)
+    [exec] (Meles Ince Ayar) {/usr/local/bin/meles-ayarlar-gui}
+    [exec] (Gorunum ve Tema (LXAppearance)) {lxappearance}
+    [exec] (Ekran ve Cozunurluk (ARandR)) {arandr}
+    [exec] (Masaustu ve Duvar Kagidi) {xfdesktop-settings}
+    [exec] (Ses Ayarlari) {pavucontrol}
+[end]
+[sep]
 [submenu] (Sistem)
     [exec] (Duvar Kagidini Yenile) {xfdesktop --reload}
     [exec] (Yeniden Baslat) {systemctl reboot}
@@ -1594,6 +1839,7 @@ cat << 'FLUTMENU_EOF' > config/includes.chroot/usr/share/meles-flutbox/menu
 [end]
 [reconfig] (Yapilandirmayi Yeniden Yukle)
 [restart] (Fluxbox'i Yeniden Baslat)
+[end]
 FLUTMENU_EOF
 chmod 0644 config/includes.chroot/usr/share/meles-flutbox/menu
 
@@ -1602,83 +1848,114 @@ cat << 'FLUTKEYS_EOF' > config/includes.chroot/usr/share/meles-flutbox/keys
 Mod4 d : Exec rofi -show drun
 Mod4 r : Exec rofi -show run
 Mod4 Tab : Exec rofi -show window
-Mod4 Return : Exec xterm -fa "DejaVu Sans Mono" -fs 10 -bg "#0b1020" -fg "#e2e8f0"
+Mod4 Return : Exec xterm -fa "DejaVu Sans Mono" -fs 10 -bg "#0f172a" -fg "#f1f5f9"
 Mod4 e : Exec thunar
 Mod4 m : Exec /usr/local/bin/meles-karsilama
 Mod4 u : Exec /usr/local/bin/meles-os-guncelleme
 Mod4 q : Exec fluxbox-remote "CommandDialog"
+
+# Pencere tasima, boyutlandirma ve masaustu fare baglantilari
+OnTitlebar Mouse1 :MacroCmd {Raise} {Focus} {ActivateTab}
+OnTitlebar Move1 :StartMoving
+OnTitlebar Mouse2 :Lower
+OnTitlebar Mouse3 :WindowMenu
+OnTitlebar Double Mouse1 :Maximize
+OnTitlebar Control Mouse1 :StartTabbing
+OnWindow Mod1 Mouse1 :MacroCmd {Raise} {Focus} {StartMoving}
+OnWindowBorder Move1 :StartMoving
+OnWindow Mod1 Mouse2 :Lower
+OnWindow Mod1 Mouse3 :MacroCmd {Raise} {Focus} {StartResizing NearestCorner}
+OnLeftGrip Move1 :StartResizing bottomleft
+OnRightGrip Move1 :StartResizing bottomright
+OnDesktop Mouse1 :HideMenus
+OnDesktop Mouse2 :WorkspaceMenu
+OnDesktop Mouse3 :RootMenu
+OnDesktop Mouse4 :PrevWorkspace
+OnDesktop Mouse5 :NextWorkspace
+
+# Pencere yonetimi ve hizli yaslama kisayollari
+Mod1 Tab :NextWindow {groups} (workspace=[current])
+Mod1 Shift Tab :PrevWindow {groups} (workspace=[current])
+Mod1 F4 :Close
+Mod1 F9 :Minimize
+Mod1 F10 :Maximize
+Mod1 F11 :Fullscreen
+Mod4 Up :Maximize
+Mod4 Down :Minimize
+Mod4 Left :MacroCmd {ResizeTo 50% 100%} {MoveTo 00 00 Left}
+Mod4 Right :MacroCmd {ResizeTo 50% 100%} {MoveTo 00 00 Right}
 FLUTKEYS_EOF
 chmod 0644 config/includes.chroot/usr/share/meles-flutbox/keys
 
 cat << 'FLUTTINT_EOF' > config/includes.chroot/usr/share/meles-flutbox/tint2rc
-# Meles OS - Flutbox ultra hafif tint2 alt paneli
-# Ince, koyu ve tam genislikte panel; ortalanmis yalnizca ikon gorev cubugu.
+# Meles OS - Flutbox ultra hafif, yuvarlatilmis ve yari saydam tint2 alt paneli
+# Sag tik: wm_menu=1 + mouse_right=none -> Fluxbox menusu (kisayol ekleme/ayarlar).
 
 #-------------------------------------
 # Backgrounds
 #-------------------------------------
-# Arka plan 1: Panel
-rounded = 14
+# Arka plan 1: Yari saydam koyu cam panel (yumusak koseler)
+rounded = 18
 border_width = 1
 border_sides = TBLR
-background_color = #0b1020 100
-border_color = #1e293b 100
-background_color_hover = #0b1020 100
-border_color_hover = #1e293b 100
-background_color_pressed = #0b1020 100
-border_color_pressed = #1e293b 100
+background_color = #0f172a 86
+border_color = #334155 85
+background_color_hover = #0f172a 90
+border_color_hover = #475569 90
+background_color_pressed = #0f172a 90
+border_color_pressed = #38bdf8 85
 
-# Arka plan 2: Varsayilan gorev (panelle ayni, cercevesiz)
-rounded = 8
+# Arka plan 2: Varsayilan gorev (temiz, hover'da yumusak cam)
+rounded = 12
 border_width = 0
 border_sides = TBLR
-background_color = #0b1020 100
-border_color = #0b1020 100
-background_color_hover = #111b30 100
-border_color_hover = #1e3a5f 100
-background_color_pressed = #0b1020 100
-border_color_pressed = #0b1020 100
+background_color = #0f172a 0
+border_color = #0f172a 0
+background_color_hover = #1e293b 80
+border_color_hover = #475569 60
+background_color_pressed = #1e293b 95
+border_color_pressed = #38bdf8 70
 
-# Arka plan 3: Etkin gorev
-rounded = 8
-border_width = 0
-border_sides = TBLR
-background_color = #1e3a5f 100
-border_color = #1e3a5f 100
-background_color_hover = #234b73 100
-border_color_hover = #38bdf8 100
+# Arka plan 3: Etkin gorev (alt cizgili mavi cam vurgu)
+rounded = 12
+border_width = 2
+border_sides = B
+background_color = #1e3a5f 88
+border_color = #38bdf8 100
+background_color_hover = #234b73 95
+border_color_hover = #7dd3fc 100
 background_color_pressed = #1e3a5f 100
 border_color_pressed = #38bdf8 100
 
 # Arka plan 4: Acil gorev
-rounded = 8
-border_width = 0
+rounded = 12
+border_width = 1
 border_sides = TBLR
-background_color = #b45309 100
-border_color = #b45309 100
-background_color_hover = #d97706 100
-border_color_hover = #fbbf24 100
+background_color = #b45309 90
+border_color = #fbbf24 100
+background_color_hover = #d97706 95
+border_color_hover = #fde68a 100
 background_color_pressed = #b45309 100
 border_color_pressed = #fbbf24 100
 
 # Arka plan 5: Ipucu kutusu
-rounded = 8
+rounded = 10
 border_width = 1
 border_sides = TBLR
-background_color = #0f172a 100
-border_color = #1e293b 100
-background_color_hover = #0f172a 100
-border_color_hover = #1e293b 100
-background_color_pressed = #0f172a 100
-border_color_pressed = #1e293b 100
+background_color = #0f172a 94
+border_color = #38bdf8 75
+background_color_hover = #0f172a 94
+border_color_hover = #38bdf8 75
+background_color_pressed = #0f172a 94
+border_color_pressed = #38bdf8 75
 
 #-------------------------------------
 # Panel
 #-------------------------------------
 panel_items = LTSC
-panel_size = 96% 36
-panel_margin = 0 4
-panel_padding = 10 3 10
+panel_size = 92% 46
+panel_margin = 0 8
+panel_padding = 14 4 14
 panel_background_id = 1
 wm_menu = 1
 panel_dock = 0
@@ -1692,10 +1969,10 @@ autohide_hide_timeout = 0.5
 autohide_height = 2
 strut_policy = follow_size
 panel_window_name = meles-flutbox-panel
-disable_transparency = 1
+disable_transparency = 0
 mouse_effects = 1
 font_shadow = 0
-mouse_hover_icon_asb = 100 0 10
+mouse_hover_icon_asb = 100 0 12
 mouse_pressed_icon_asb = 100 0 0
 
 #-------------------------------------
@@ -1703,7 +1980,7 @@ mouse_pressed_icon_asb = 100 0 0
 #-------------------------------------
 taskbar_mode = single_desktop
 taskbar_hide_if_empty = 0
-taskbar_padding = 4 0 4
+taskbar_padding = 6 0 6
 taskbar_background_id = 0
 taskbar_active_background_id = 0
 taskbar_name = 0
@@ -1714,7 +1991,7 @@ taskbar_always_show_all_desktop_tasks = 0
 taskbar_name_padding = 4 2
 taskbar_name_background_id = 0
 taskbar_name_active_background_id = 0
-taskbar_name_font = DejaVu Sans 9
+taskbar_name_font = Inter 9
 taskbar_name_font_color = #e2e8f0 100
 taskbar_name_active_font_color = #ffffff 100
 taskbar_distribute_size = 0
@@ -1728,34 +2005,34 @@ task_text = 0
 task_icon = 1
 task_centered = 1
 urgent_nb_of_blink = 100000
-task_maximum_size = 42 30
+task_maximum_size = 44 36
 task_padding = 4 4
 task_tooltip = 1
 task_thumbnail = 0
 task_thumbnail_size = 210
-task_font = DejaVu Sans 9
+task_font = Inter 9
 task_font_color = #e2e8f0 100
 task_icon_asb = 100 0 0
 task_active_icon_asb = 100 0 0
 task_urgent_icon_asb = 100 0 0
-task_iconified_icon_asb = 100 -30 0
+task_iconified_icon_asb = 100 -35 0
 task_background_id = 2
 task_active_background_id = 3
 task_urgent_background_id = 4
 task_iconified_background_id = 2
 mouse_left = toggle_iconify
 mouse_middle = close
-mouse_right = close
+mouse_right = none
 mouse_scroll_up = toggle
 mouse_scroll_down = iconify
 
 #-------------------------------------
 # System tray (notification area)
 #-------------------------------------
-systray_padding = 4 0 4
+systray_padding = 6 0 6
 systray_background_id = 0
 systray_sort = ascending
-systray_icon_size = 18
+systray_icon_size = 20
 systray_icon_asb = 100 0 0
 systray_monitor = 1
 systray_name_filter =
@@ -1763,36 +2040,37 @@ systray_name_filter =
 #-------------------------------------
 # Launcher
 #-------------------------------------
-launcher_padding = 2 0 2
+launcher_padding = 4 0 4
 launcher_background_id = 0
 launcher_icon_background_id = 0
-launcher_icon_size = 20
+launcher_icon_size = 24
 launcher_icon_asb = 100 0 0
 launcher_icon_theme = Papirus-Dark
 launcher_icon_theme_override = 1
 startup_notifications = 1
 launcher_tooltip = 1
 launcher_item_app = /usr/share/applications/meles-rofi-launcher.desktop
+launcher_item_app = /usr/share/applications/thunar.desktop
+launcher_item_app = /usr/share/applications/meles-flutbox-terminal.desktop
 launcher_item_app = /usr/share/applications/Meles_Merkez.desktop
-launcher_item_app = /usr/share/applications/Meles_Karsilama.desktop
-launcher_item_app = /usr/share/applications/Meles_Guncelleme_Merkezi.desktop
+launcher_item_app = /usr/share/applications/Meles_Ayarlar.desktop
 
 #-------------------------------------
 # Clock
 #-------------------------------------
 time1_format = %H:%M
-time2_format = %d.%m.%Y
+time2_format = %d %b
 time1_timezone =
 time2_timezone =
-time1_font = DejaVu Sans Bold 9
-time2_font = DejaVu Sans 8
-clock_font_color = #e2e8f0 100
-clock_padding = 6 0
+time1_font = Inter Bold 10
+time2_font = Inter 8
+clock_font_color = #f8fafc 100
+clock_padding = 10 0
 clock_background_id = 0
-clock_tooltip = %A, %d %B %Y
+clock_tooltip = %A, %d %B %Y — Sağ tık: Görev çubuğu ayarları
 clock_tooltip_timezone =
 clock_lclick_command =
-clock_rclick_command =
+clock_rclick_command = python3 /usr/local/bin/meles_flutbox_panel_menu.py --settings
 clock_mclick_command =
 clock_uwheel_command =
 clock_dwheel_command =
@@ -1800,56 +2078,64 @@ clock_dwheel_command =
 #-------------------------------------
 # Tooltip
 #-------------------------------------
-tooltip_show_timeout = 0.5
+tooltip_show_timeout = 0.4
 tooltip_hide_timeout = 0.1
-tooltip_padding = 6 4
+tooltip_padding = 8 5
 tooltip_background_id = 5
-tooltip_font_color = #e2e8f0 100
+tooltip_font_color = #f1f5f9 100
 FLUTTINT_EOF
 chmod 0644 config/includes.chroot/usr/share/meles-flutbox/tint2rc
 
 cat << 'ROFITHEME_EOF' > config/includes.chroot/usr/share/meles-flutbox/rofi.rasi
 * {
-    bg-panel: #0b1020f2;
-    bg-entry: #111827ff;
-    bg-selected: #1e3a5fff;
+    bg-panel: #0f172ae8;
+    bg-entry: #1e293bcc;
+    bg-selected: #1e3a5fe6;
     fg-main: #f8fafcff;
     fg-dim: #94a3b8ff;
     accent: #38bdf8ff;
+    border-subtle: #334155cc;
     background-color: transparent;
     text-color: @fg-main;
-    font: "DejaVu Sans 11";
+    font: "Inter 11";
     margin: 0;
     padding: 0;
 }
 window {
-    width: 540px;
-    border: 2px;
-    border-color: @accent;
-    border-radius: 16px;
+    width: 580px;
+    border: 1px;
+    border-color: #38bdf899;
+    border-radius: 18px;
     background-color: @bg-panel;
-    padding: 14px;
+    padding: 18px;
 }
-mainbox { children: [inputbar, message, listview]; spacing: 10px; }
+mainbox { children: [inputbar, message, listview]; spacing: 12px; }
 inputbar {
     children: [prompt, entry];
     background-color: @bg-entry;
-    border-radius: 10px;
-    padding: 9px 12px;
-    spacing: 8px;
+    border: 1px;
+    border-color: @border-subtle;
+    border-radius: 12px;
+    padding: 10px 14px;
+    spacing: 10px;
 }
-prompt { text-color: @accent; }
+prompt { text-color: @accent; font: "Inter Bold 11"; }
 entry { placeholder: "Uygulama veya komut ara..."; placeholder-color: @fg-dim; }
-listview { lines: 8; columns: 1; spacing: 4px; scrollbar: false; fixed-height: false; }
+listview { lines: 8; columns: 1; spacing: 5px; scrollbar: false; fixed-height: false; }
 element {
     children: [element-icon, element-text];
     background-color: transparent;
-    padding: 7px 10px;
-    border-radius: 9px;
-    spacing: 10px;
+    padding: 8px 12px;
+    border-radius: 11px;
+    spacing: 12px;
 }
-element selected { background-color: @bg-selected; text-color: @fg-main; }
-element-icon { size: 24px; }
+element selected {
+    background-color: @bg-selected;
+    border: 1px;
+    border-color: #38bdf880;
+    text-color: @fg-main;
+}
+element-icon { size: 28px; }
 element-text { text-color: inherit; vertical-align: 0.5; }
 ROFITHEME_EOF
 chmod 0644 config/includes.chroot/usr/share/meles-flutbox/rofi.rasi
@@ -1876,39 +2162,93 @@ cat << 'FLUTILK_EOF' > config/includes.chroot/usr/local/bin/meles-flutbox-ilk-ay
 [ "${MELES_FLUTBOX_SESSION:-0}" = "1" ] || exit 0
 
 FLAG="$HOME/.config/meles-flutbox-ilk-ayar.done"
+DEPLOY_DIR="$HOME/.config/meles-flutbox/deployed"
 SRC_DIR="/usr/share/meles-flutbox"
 [ -d "$SRC_DIR" ] || exit 0
 # Uygulama güncellemelerinden sonra yapılandırmayı tazelemek için kaynak özeti.
-SRC_VER="$(cat "$SRC_DIR/style" "$SRC_DIR/menu" "$SRC_DIR/keys" "$SRC_DIR/tint2rc" "$SRC_DIR/rofi.rasi" "$SRC_DIR/rofi-config.rasi" 2>/dev/null | md5sum | awk '{print $1}')"
+SRC_VER="$(cat "$SRC_DIR/style" "$SRC_DIR/menu" "$SRC_DIR/keys" "$SRC_DIR/tint2rc" "$SRC_DIR/rofi.rasi" "$SRC_DIR/rofi-config.rasi" "$SRC_DIR"/pixmaps/*.xpm 2>/dev/null | md5sum | awk '{print $1}')"
 if [ -f "$FLAG" ] && [ "$(cat "$FLAG" 2>/dev/null)" = "$SRC_VER" ]; then
     exit 0
 fi
 
-mkdir -p "$HOME/.fluxbox" "$HOME/.config/tint2" "$HOME/.config/rofi"
-for f in style menu keys; do
-    [ -f "$SRC_DIR/$f" ] && cp -f "$SRC_DIR/$f" "$HOME/.fluxbox/$f"
-done
-[ -f "$SRC_DIR/tint2rc" ] && cp -f "$SRC_DIR/tint2rc" "$HOME/.config/tint2/meles-flutbox.tint2rc"
-[ -f "$SRC_DIR/rofi.rasi" ] && cp -f "$SRC_DIR/rofi.rasi" "$HOME/.config/rofi/meles-flutbox.rasi"
-[ -f "$SRC_DIR/rofi-config.rasi" ] && cp -f "$SRC_DIR/rofi-config.rasi" "$HOME/.config/rofi/config.rasi"
+mkdir -p "$HOME/.fluxbox" "$HOME/.config/tint2" "$HOME/.config/rofi" "$DEPLOY_DIR"
 
-cat > "$HOME/.fluxbox/init" << INITEOF
+# Kaynak dosyayı hedefe yerleştirir. Kullanıcı dosyayı İnce Ayar ile
+# değiştirdiyse (son yerleştirilen özetten farklıysa) dokunmaz; ilk
+# yerleştirmede veya kullanıcı değiştirmediyse güncel varsayılanı yazar.
+_flut_deploy() {
+    local src="$1" dst="$2" key="$3" rec="$DEPLOY_DIR/${3}.md5" cur
+    [ -f "$src" ] || return 0
+    if [ -f "$dst" ] && [ -f "$rec" ]; then
+        cur="$(md5sum "$dst" 2>/dev/null | awk '{print $1}')"
+        if [ "$cur" != "$(cat "$rec" 2>/dev/null)" ]; then
+            return 0
+        fi
+    fi
+    cp -f "$src" "$dst" 2>/dev/null || return 0
+    md5sum "$src" 2>/dev/null | awk '{print $1}' > "$rec" 2>/dev/null || true
+}
+_flut_deploy "$SRC_DIR/style" "$HOME/.fluxbox/style" fluxbox_style
+_flut_deploy "$SRC_DIR/menu" "$HOME/.fluxbox/menu" fluxbox_menu
+_flut_deploy "$SRC_DIR/keys" "$HOME/.fluxbox/keys" fluxbox_keys
+_flut_deploy "$SRC_DIR/tint2rc" "$HOME/.config/tint2/meles-flutbox.tint2rc" tint2rc
+_flut_deploy "$SRC_DIR/rofi.rasi" "$HOME/.config/rofi/meles-flutbox.rasi" rofi_theme
+_flut_deploy "$SRC_DIR/rofi-config.rasi" "$HOME/.config/rofi/config.rasi" rofi_config
+
+INIT="$HOME/.fluxbox/init"
+if [ ! -f "$INIT" ]; then
+    cat > "$INIT" << INITEOF
 session.styleFile: $HOME/.fluxbox/style
 session.menuFile: $HOME/.fluxbox/menu
 session.keyFile: $HOME/.fluxbox/keys
 session.screen0.toolbar.visible: false
 session.screen0.workspaces: 1
 session.screen0.defaultDeco: NORMAL
-session.screen0.fullMaximization: true
-session.screen0.focusModel: ClickFocus
+session.screen0.fullMaximization: false
+session.screen0.maxDisableMove: false
+session.screen0.maxDisableResize: false
+session.screen0.opaqueMove: true
+session.opaqueMove: true
+session.screen0.edgeSnapThreshold: 10
+session.screen0.focusModel: ClickToFocus
+session.screen0.clickRaises: true
 session.screen0.focusNewWindows: true
 session.screen0.autoRaise: false
+session.autoRaiseDelay: 250
+session.doubleClickInterval: 250
+session.ignoreBorder: false
+session.screen0.allowRemoteActions: true
+session.screen0.titlebar.left: Stick
+session.screen0.titlebar.right: Minimize Maximize Close
 session.screen0.tabs.usePixmap: false
 session.screen0.tabs.intitlebar: true
 session.screen0.windowPlacement: RowSmartPlacement
 session.screen0.slit.autoHide: true
 session.configVersion: 13
 INITEOF
+else
+    # Eski sürümde yazılan geçersiz ClickFocus değerini düzelt; pencere
+    # taşımayı garanti eden anahtarları yoksa ekle; diğer tercihleri koru.
+    if grep -q '^session\.screen0\.focusModel: ClickFocus$' "$INIT" 2>/dev/null; then
+        sed -i 's/^session\.screen0\.focusModel: ClickFocus$/session.screen0.focusModel: ClickToFocus/' "$INIT" 2>/dev/null || true
+    fi
+    _ensure_init() {
+        local k="$1" v="$2"
+        grep -q "^${k}:" "$INIT" 2>/dev/null || printf '%s: %s\n' "$k" "$v" >> "$INIT" 2>/dev/null || true
+    }
+    _ensure_init session.autoRaiseDelay 250
+    _ensure_init session.screen0.allowRemoteActions true
+    _ensure_init session.opaqueMove true
+    _ensure_init session.screen0.maxDisableMove false
+    _ensure_init session.screen0.maxDisableResize false
+    _ensure_init session.screen0.clickRaises true
+    _ensure_init session.screen0.edgeSnapThreshold 10
+    _ensure_init session.ignoreBorder false
+    _ensure_init session.screen0.titlebar.left Stick
+    _ensure_init session.screen0.titlebar.right "Minimize Maximize Close"
+    # Büyütülen pencerelerin tint2 görev çubuğunu örtmemesi için varsayılan düzeltme.
+    sed -i 's/^session\.screen0\.fullMaximization: true$/session.screen0.fullMaximization: false/' "$INIT" 2>/dev/null || true
+fi
 chmod 0644 "$HOME/.fluxbox/style" "$HOME/.fluxbox/menu" "$HOME/.fluxbox/keys" "$HOME/.fluxbox/init" 2>/dev/null || true
 
 # Masaüstü simgeleri ve duvar kâğıdı (xfdesktop) ilk kurulum ayarları.
@@ -1956,7 +2296,7 @@ chmod 0755 config/includes.chroot/usr/local/bin/meles-flutbox-ilk-ayar.sh
 cat << 'FLUTOTURUM_EOF' > config/includes.chroot/usr/local/bin/meles-flutbox-oturum.sh
 #!/bin/bash
 # Flutbox (Ultra Hafif) X11 oturum başlatıcısı.
-# Fluxbox pencere yöneticisi + tint2 alt paneli + rofi başlatıcı + xterm.
+# Fluxbox pencere yöneticisi + xcompmgr kompozitör + yumuşak köşeli tint2 + rofi + xterm.
 export MELES_FLUTBOX_SESSION=1
 export XDG_CURRENT_DESKTOP=Flutbox
 export XDG_SESSION_DESKTOP=flutbox
@@ -1973,6 +2313,16 @@ export DBUS_SESSION_BUS_ADDRESS
 
 if [ -x /usr/local/bin/meles-flutbox-ilk-ayar.sh ]; then
     /usr/local/bin/meles-flutbox-ilk-ayar.sh >/dev/null 2>&1 || true
+fi
+
+# Hafif pencere kompozitörü (~10 MB RAM): yuvarlatılmış yarı saydam tint2
+# köşeleri ve yumuşak pencere gölgeleri. tint2'den önce başlatılır ki ARGB
+# görselini algılayıp köşeleri siyah yerine gerçekten şeffaf çizsin.
+COMP_PID=""
+if command -v xcompmgr >/dev/null 2>&1 && ! pgrep -u "$USER" -x xcompmgr >/dev/null 2>&1; then
+    xcompmgr -c -C -t-5 -l-5 -r5 -o.40 >/dev/null 2>&1 &
+    COMP_PID=$!
+    sleep 0.35
 fi
 
 # Hızlı ilk duvar kâğıdı (xfdesktop hazır olana kadar siyah ekranı önler).
@@ -1996,12 +2346,22 @@ TINT_RC="$HOME/.config/tint2/meles-flutbox.tint2rc"
 if command -v tint2 >/dev/null 2>&1 && [ -f "$TINT_RC" ] && ! pgrep -u "$USER" -x tint2 >/dev/null 2>&1; then
     tint2 -c "$TINT_RC" >/dev/null 2>&1 &
     TINT_PID=$!
+    sleep 0.25
 fi
 
 if command -v fluxbox >/dev/null 2>&1; then
     fluxbox >/dev/null 2>&1 &
     FB_PID=$!
     XD_PID=""
+    # Meles İnce Ayar ile kaydedilen fare/touchpad, güç ve özel oturum
+    # ayarlarını her oturum açılışında yeniden uygula.
+    for _hook in "$HOME/.config/meles-flutbox/oturum-baslat.sh" \
+                 "$HOME/.config/meles-flutbox/giris-ayarlari.sh" \
+                 "$HOME/.config/meles-flutbox/guc-ayarlari.sh"; do
+        if [ -f "$_hook" ]; then
+            ( sleep 0.4; bash "$_hook" >/dev/null 2>&1 ) &
+        fi
+    done
     # Fluxbox ve tint2 çalışma alanı (panel payı) hazır olduktan sonra
     # xfdesktop masaüstü simgelerini ve duvar kâğıdını çizer.
     if command -v xfdesktop >/dev/null 2>&1; then
@@ -2012,6 +2372,7 @@ if command -v fluxbox >/dev/null 2>&1; then
     wait "$FB_PID"
     [ -n "$XD_PID" ] && kill "$XD_PID" 2>/dev/null || true
     [ -n "$TINT_PID" ] && kill "$TINT_PID" 2>/dev/null || true
+    [ -n "$COMP_PID" ] && kill "$COMP_PID" 2>/dev/null || true
     exit 0
 fi
 
@@ -2405,15 +2766,17 @@ kernel=$(ls -1 /boot/vmlinuz-* 2>/dev/null | sort -V | tail -n 1)
 [ -n "$kernel" ] || exit 0
 kver=${kernel#/boot/vmlinuz-}
 root_uuid=""
-if command -v findmnt >/dev/null 2>&1; then
+# Önce hedef sistemin /etc/fstab dosyasındaki kök UUID'si kullanılır; chroot
+# içinde findmnt canlı ortamın kökünü döndürebilir.
+if [ -f /etc/fstab ]; then
+    root_uuid=$(awk '$2 == "/" { print $1 }' /etc/fstab |
+        sed -n 's/^UUID=//p' | head -n 1)
+fi
+if [ -z "$root_uuid" ] && command -v findmnt >/dev/null 2>&1; then
     root_dev=$(findmnt -n -o SOURCE / 2>/dev/null || true)
     if [ -n "$root_dev" ]; then
         root_uuid=$(blkid -s UUID -o value "$root_dev" 2>/dev/null || true)
     fi
-fi
-if [ -z "$root_uuid" ] && [ -f /etc/fstab ]; then
-    root_uuid=$(awk '$2 == "/" { print $1 }' /etc/fstab |
-        sed -n 's/^UUID=//p' | head -n 1)
 fi
 [ -n "$root_uuid" ] || exit 0
 cat << EOF
@@ -2446,17 +2809,27 @@ if [ -f "$WORKSPACE_DIR/meleslogo.svg" ]; then
     cp "$WORKSPACE_DIR/meleslogo.svg" "config/includes.chroot/usr/share/icons/meleslogo.svg"
 fi
 
+GRUB_BG="config/includes.chroot/usr/share/grub/themes/meles/background.png"
 if [ -f "$WORKSPACE_DIR/meleslogo.png" ]; then
     cp "$WORKSPACE_DIR/meleslogo.png" "config/includes.chroot/usr/share/icons/meleslogo.png"
     cp "$WORKSPACE_DIR/meleslogo.png" "config/includes.chroot/etc/skel/.face"
     cp "$WORKSPACE_DIR/meleslogo.png" "config/includes.chroot/etc/skel/.face.icon"
-    convert -size 1920x1080 xc:'#050505' \
-        \( "$WORKSPACE_DIR/meleslogo.png" -trim +repage -resize 240x240 \) \
-        -gravity North -geometry +0+145 -composite \
-        "config/includes.chroot/usr/share/grub/themes/meles/background.png"
+    convert -size 1920x1080 xc:'#050a14' -sparse-color Barycentric '0,0 #050a14 0,1079 #0d2036' \
+        -fill 'rgba(56,189,248,0.09)' -draw 'circle 960,360 960,780' \
+        -fill 'rgba(5,10,20,0.50)' -stroke 'rgba(56,189,248,0.45)' -strokewidth 2 \
+        -draw 'roundrectangle 430,330 1490,990 28,28' \
+        \( "$WORKSPACE_DIR/meleslogo.png" -trim +repage -resize 190x190 \) \
+        -gravity North -geometry +0+78 -composite \
+        -font DejaVu-Sans-Bold -pointsize 62 -fill '#f8fafc' \
+        -gravity North -annotate +0+285 "MELES OS" \
+        -font DejaVu-Sans -pointsize 24 -fill '#93c5fd' \
+        -gravity North -annotate +0+355 "SISTEM BASLATMA" \
+        -type TrueColor -depth 8 "PNG24:$GRUB_BG"
 else
-    convert -size 1920x1080 xc:'#050505' \
-        "config/includes.chroot/usr/share/grub/themes/meles/background.png"
+    convert -size 1920x1080 xc:'#050a14' -sparse-color Barycentric '0,0 #050a14 0,1079 #0d2036' \
+        -fill 'rgba(5,10,20,0.50)' -stroke 'rgba(56,189,248,0.45)' -strokewidth 2 \
+        -draw 'roundrectangle 430,330 1490,990 28,28' \
+        -type TrueColor -depth 8 "PNG24:$GRUB_BG"
 fi
 
 # SCP-173 Easter Egg Görselini sisteme gömme
@@ -2535,7 +2908,11 @@ SVC_EOF
 cat > /usr/local/bin/meles-first-boot-grub.sh << 'SCRIPT_EOF'
 #!/bin/bash
 # İlk açılıştan sonra GRUB menü süresini 5 saniyeye düşür ve bu servisi kapat.
-sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=5/' /etc/default/grub 2>/dev/null || true
+if grep -q '^GRUB_DISABLE_OS_PROBER=false' /etc/default/grub 2>/dev/null; then
+    sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=10/' /etc/default/grub 2>/dev/null || true
+else
+    sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=5/' /etc/default/grub 2>/dev/null || true
+fi
 if command -v update-grub >/dev/null 2>&1; then
     update-grub >/dev/null 2>&1 || true
 fi

@@ -3,9 +3,9 @@
 # MELES OS: UYGULAMA VE KISAYOL ENJEKTÖRÜ (BÖLÜM 2)
 # ==============================================================================
 
-echo ">>> [APP_PART2.SH] 🪟 Windows Köprüsü, Tepsi Turbo ve Hızlı Erişim hazırlanıyor..."
+echo ">>> [APP_PART2.SH] Windows Köprüsü, Tepsi Turbo ve Hızlı Erişim hazırlanıyor..."
 
-# SUDO TUZAĞINI BOZAN DİNAMİK DİZİN TESPİTİ 🎯
+# SUDO TUZAĞINI BOZAN DİNAMİK DİZİN TESPİTİ
 if [ -n "$ASIL_DIZIN" ]; then
     KAYNAK_DIZIN="$ASIL_DIZIN"
 elif [ -d "$HOME/meles_os_workspace" ]; then
@@ -23,8 +23,8 @@ HEDEF_NAUTILUS_SCRIPTS="config/includes.chroot/etc/skel/.local/share/nautilus/sc
 
 mkdir -p "$HEDEF_APPS" "$HEDEF_BIN" "$HEDEF_SHARE" "$HEDEF_AUTOSTART" "$HEDEF_XDG_AUTOSTART" "$HEDEF_NAUTILUS_SCRIPTS"
 
-# 9. MELES WINDOWS KÖPRÜSÜ (.EXE & .MSI SAĞ TIK VE ÇİFT TIK ÇALIŞTIRICI) 🪟⚡
-echo ">>> [APP_PART2.SH] 🪟 Meles Windows Köprüsü entegre ediliyor..."
+# 9. MELES WINDOWS KÖPRÜSÜ (.EXE & .MSI SAĞ TIK VE ÇİFT TIK ÇALIŞTIRICI)
+echo ">>> [APP_PART2.SH] Meles Windows Köprüsü entegre ediliyor..."
 
 cat << 'RUNNER_EOF' > "$HEDEF_BIN/meles-exe-runner.sh"
 #!/bin/bash
@@ -91,8 +91,8 @@ application/x-msi=meles-exe-runner.desktop;"
 echo "$MIME_CONTENT" > config/includes.chroot/etc/skel/.config/mimeapps.list
 echo "$MIME_CONTENT" > config/includes.chroot/usr/share/applications/mimeapps.list
 
-# 10. TEK TIK TURBO: SAĞ ALT SİSTEM TEPSİSİ (APPINDICATOR / TRAY) ⚡🚀
-echo ">>> [APP_PART2.SH] 🚀 Meles Turbo sistem tepsisine (sağ alta) bağlanıyor..."
+# 10. TEK TIK TURBO: SAĞ ALT SİSTEM TEPSİSİ (APPINDICATOR / TRAY)
+echo ">>> [APP_PART2.SH] Meles Turbo sistem tepsisine (sağ alta) bağlanıyor..."
 
 cat << 'TURBO_EOF' > "$HEDEF_BIN/meles-turbo.sh"
 #!/bin/bash
@@ -152,7 +152,7 @@ while true; do
         --image="weather-storm" \
         --text="Meles Turbo Boost (Tıkla ve Sistemi Temizle)" \
         --command="meles-turbo-launcher.sh" \
-        --menu="🚀 Turbo Performans Modunu Çalıştır!meles-turbo-launcher.sh|ℹ️ Meles OS Karşılama!meles-karsilama" 2>/dev/null
+        --menu="Turbo Performans Modunu Çalıştır!meles-turbo-launcher.sh|Meles OS Karşılama!meles-karsilama" 2>/dev/null
     sleep 3
 done
 TRAY_EOF
@@ -184,20 +184,20 @@ Categories=System;
 StartupNotify=true
 TURBO_DESKTOP_EOF
 
-# 11. NAUTILUS SAĞ TIK: MODERN VE SAF KOYU HIZLI ERİŞİM SİSTEMİ 📂💎
-echo ">>> [APP_PART2.SH] 📂 Modern Nautilus Hızlı Erişim Araçları işleniyor..."
+# 11. NAUTILUS SAĞ TIK: HIZLI ERİŞİM SİSTEMİ
+echo ">>> [APP_PART2.SH] Nautilus Hızlı Erişim Araçları işleniyor..."
 
 cat << 'ERISIM_EOF' > "$HEDEF_BIN/hizli_erisim.sh"
 #!/bin/bash
 # ==============================================================================
-# MELES OS: TITANIUM SAĞ TIK HIZLI ERİŞİM SİSTEMİ (MODERN ADWAITA-DARK)
+# MELES OS: SAĞ TIK HIZLI ERİŞİM ARACI
 # ==============================================================================
 export GTK_THEME="Adwaita:dark"
 
 SECILI="$1"
 [ -z "$SECILI" ] && SECILI="${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS%%$'\n'*}"
 
-HEADER="<span font='13' weight='heavy' color='#38bdf8'>⚡ MELES HIZLI ERİŞİM</span>"
+HEADER="<span font='13' weight='bold' color='#38bdf8'>MELES HIZLI ERİŞİM</span>"
 
 # 1. DURUM: Klasör veya Boş Alan
 if [ -z "$SECILI" ] || [ -d "$SECILI" ]; then
@@ -459,11 +459,11 @@ EOF
 done
 rm -f "$HEDEF_NAUTILUS_SCRIPTS/Meles Hızlı Erişim"
 
-# 12. YETKİLENDİRME & BAŞLAT MENÜSÜ İNDEKS ZIRHI 🛡️💎
+# 12. YETKİLENDİRME VE BAŞLAT MENÜSÜ İNDEKSİ
 chmod -R 755 "$HEDEF_SHARE/meles_gorunum" 2>/dev/null || true
 chmod -R 755 "$HEDEF_SHARE/meles_karsilama" 2>/dev/null || true
 chmod +x "$HEDEF_SHARE/meles_karsilama"/*.sh 2>/dev/null || true
 chmod +x "$HEDEF_APPS"/*.desktop 2>/dev/null || true
 chmod +x "$HEDEF_BIN"/* 2>/dev/null || true
 
-echo ">>> [APP_PART2.SH] 🎉 Meles Araçları, Windows Köprüsü, Tepsi Turbo ve Hızlı Erişim başarıyla entegre edildi! Masaüstü tertemiz."
+echo ">>> [APP_PART2.SH] Meles araçları, Windows Köprüsü, Tepsi Turbo ve Hızlı Erişim entegre edildi."
